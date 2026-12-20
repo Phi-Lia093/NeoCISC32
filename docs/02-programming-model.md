@@ -156,7 +156,7 @@ All other registers are symmetric general registers. In particular:
 
 ## Implicit architectural registers
 
-After revision 0.4.0, the only implicit general-register operands are:
+After revision 0.5.0, the only implicit general-register operands are:
 
 | Register | Instructions | Role |
 |:---|:---|:---|
@@ -332,8 +332,9 @@ commitment.
 ## Exceptions and faults
 
 The base instructions can produce four synchronous exceptions. Vector 4 is
-reserved for the future `#FP` floating-point exception; base instructions do
-not produce it. Vectors 5–15 are reserved for future hardware exceptions.
+reserved for the future `#FP` floating-point exception and vector 5 is the
+`#DB` debug exception defined in Volume 2; base instructions do not produce
+either. Vectors 6–15 are reserved for future hardware exceptions.
 
 | Name | Vector | Cause |
 |:---|:---:|:---|
@@ -341,11 +342,14 @@ not produce it. Vectors 5–15 are reserved for future hardware exceptions.
 | `#UD` | 1 | Invalid operand tag, invalid width, three memory operands, or another reserved encoding |
 | `#GP` | 2 | Misaligned locked memory `CMPXCHG`, or a privileged/gate access violation defined in Volume 2 |
 | `#PF` | 3 | Page fault on an instruction fetch or data access |
+| `#FP` | 4 | Reserved for a future floating-point unit; no current producer |
+| `#DB` | 5 | Debug exception delivered for CPL 3 debug events or a software vector-5 trap; defined in Volume 2 |
 
 An exception caused by an executing base instruction is a fault: `EIP` in
 the saved context identifies the instruction or prefix that raised it. If
 a non-control instruction faults, all architectural register state, flags,
-and memory state remain as they were before that instruction. For a
+and data-memory state remain as they were before that instruction.
+Page-table A/D metadata is defined in Volume 2 and is not data memory. For a
 predicated instruction whose predicate is false, a would-be data exception
 from the skipped instruction does not occur; invalid encoding and
 instruction-fetch faults still take precedence.

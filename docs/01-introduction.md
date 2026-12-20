@@ -3,34 +3,33 @@
 NeoCISC32 is a 32-bit complex instruction set computer (CISC) instruction set
 architecture for architectural study, teaching, and the development of
 independently specified tools. This manual is the normative definition of
-**Volume 1: Basic Integer Instructions, revision 0.4.0**.
+**Volume 1: Basic Integer Instructions, revision 0.5.0**.
 
-Revision 0.4.0 **finalizes Volume 1**. The base instruction set and its
-operand encoding are the uniform tagged architecture introduced in revision
-0.3.0, with the final flag layout and exception-vector numbering defined in
-this revision. Privileged programming, control registers, traps, the MMU,
-and the core timer live in the separate Volume 2 and Appendix volumes; future
-changes to those areas do not alter this base volume.
+Revision 0.5.0 is the current release of Volume 1. It keeps the uniform
+tagged architecture and the v0.4.0 flag and vector layout, adds EIP-relative
+addressing, and assigns vector 5 to the `#DB` debug exception. Debug control,
+debug registers, and the `BP` instruction are specified in Volume 2. The base
+integer instruction set, privileged programming, and the shared technical
+appendices remain in separate sources and volumes.
 
 The design starts from the programmer-visible character of the Intel 80386:
 a compact register file, variable-length instructions, register-to-memory
 operations, conditional execution, and a rich memory-addressing syntax.
-It is not an Intel 80386 clone. Revision 0.4.0 defines its own operand
+It is not an Intel 80386 clone. Revision 0.5.0 defines its own operand
 format, instruction catalog, flags interface, and predicate prefix. No binary
 or assembly compatibility with the 80386 or with NeoCISC32 revision 0.1.0
 or 0.2.0 is implied.
 
 ## Publication status
 
-Revision 0.4.0 is the **final release of Volume 1**. The normative Markdown
-sources remain under `docs/`; a PDF is generated from the frozen sources for
-this release. Privileged/OS features are specified in Volume 2, which was
-split out so that further system-architecture work does not require changing
-this volume. See [Manual organization](#manual-organization) for the division
-of the three volumes.
+Revision 0.5.0 is the current base-volume release. The normative Markdown
+sources remain under `docs/`; Volume 1 and Volume 2 PDFs are generated from
+the frozen sources for this release, while the Appendix is Markdown-only in
+this release. Privileged/debug programming is specified in Volume 2. See
+[Manual organization](#manual-organization) for the division of the sources.
 
 The base integer specification in these chapters is normative for revision
-0.4.0. Implementation timing, microarchitectural organization, and a concrete
+0.5.0. Implementation timing, microarchitectural organization, and a concrete
 processor design remain outside the scope of this volume.
 
 ## Design goals
@@ -127,7 +126,7 @@ The following architectural areas are included:
   register, memory, immediate, relative-target, and special operands;
 - a complete 16-bit address descriptor with independent base and index
   presence bits, so all 32 registers can be a base and all 32 can be an
-  index;
+  index, plus the EIP-relative `dispMode=11` form;
 - non-destructive three-operand arithmetic, logic, multiply, divide,
   remainder, shift, rotate, and bit-modify instructions;
 - non-destructive two-operand unary operations and non-destructive moves;
@@ -135,16 +134,19 @@ The following architectural areas are included:
 - at most two memory operand slots per instruction, including permitted
   forms with two memory sources and a register destination;
 - the flag equations, complete primary map, base exception rules, worked
-  examples, and system reference tables collected in the separate Appendix
-  volume.
+  examples, and system reference tables collected in the separate Appendix.
 
 The following areas are reserved for later volumes or are excluded:
 
 - privileged programming: control registers, traps and gates, paging
   implementation, interrupt delivery, and privileged system instructions.
   These are specified in Volume 2, not in this volume;
+- debug programming: debug control and address registers, debug status,
+  single-step and hardware breakpoints, and the `BP` instruction. These are
+  specified in Volume 2; this volume defines only the `#DB` vector and the
+  EIP-relative address form;
 - floating-point, SIMD, coprocessor, multimedia, I/O-space, cache-control,
-  debug, performance-monitoring, and virtual-machine instructions;
+  performance-monitoring, and virtual-machine instructions;
 - strings, repeat prefixes, block register save and restore instructions,
   hardware loop instructions, and rotate-through-carry instructions;
 - three or more explicit memory operands in one instruction;
@@ -153,24 +155,38 @@ The following areas are reserved for later volumes or are excluded:
 An instruction omitted from this edition is not implicitly available. Its
 opcode remains reserved until a later revision assigns it.
 
+## Changes in revision 0.5.0
+
+Relative to revision 0.4.0:
+
+- `dispMode=11` in the address descriptor is now the EIP-relative
+  `disp32` form. It uses an implicit EIP base and may optionally use the
+  ordinary index and scale fields; absolute `[disp32]` remains `dispMode=10`;
+- exception vector 5 is assigned to `#DB`; vectors 6–15 remain reserved for
+  future hardware exceptions. `#FP` remains reserved at vector 4;
+- debug control, debug registers, `DBG_STATUS`, single-step, hardware
+  breakpoints, and the `BP` opcode `E0H` are defined in Volume 2, not in the
+  base integer instruction reference.
+
 ## Changes in revision 0.4.0
 
-Revision 0.4.0 is the final base volume. Relative to revision 0.3.0:
+Revision 0.4.0 completed the first three-volume split. Relative to revision
+0.3.0:
 
 - the five defined EFLAGS flags now occupy bits 0–4: `CF`=0, `PF`=1, `ZF`=2,
   `SF`=3, `OF`=4. The defined mask is `0000001FH`;
 - exception vectors are renumbered to `#DE`=0, `#UD`=1, `#GP`=2, `#PF`=3,
-  and `#FP`=4 (reserved for a future FPU); vectors 5–15 remain reserved for
-  future hardware exceptions;
+  and `#FP`=4 (reserved for a future FPU); vectors 5–15 were reserved in
+  revision 0.4.0, with vector 5 reassigned to `#DB` in revision 0.5.0;
 - privileged programming is moved to Volume 2, and all technical appendices
-  are collected in the separate Appendix volume;
+  are collected in the separate Appendix;
 - the base integer instructions, operand format, predicate prefix, and
   ordinary data/address rules otherwise remain the revision 0.3.0 design.
 
 ## Changes from revision 0.2.0
 
 Revision 0.3.0 first introduced the uniform tagged operand format. Those
-changes remain in the finalized base volume:
+changes remain in the base volume:
 
 - RX, ModR/M, SIB, R3, and direction bits are removed. Every operand is now
   encoded by the uniform operand tag and, for memory, the 16-bit address
@@ -219,10 +235,10 @@ is the alphabetical instruction dictionary.
 
 The separate **Volume 2: Privileged Programming** documents `LDCR`, `STCR`,
 the control-register file, system instructions, gates, traps, `INT`/`IRET`,
-the MMU, and the core timer. The separate **Appendix** volume gives the flag
-equations, complete primary opcode map, exception and memory-ordering model,
-worked encodings, semantic test vectors, glossary, and system reference
-tables.
+the MMU, the core timer, and debug support including `BP`. The separate
+**Appendix** gives the flag equations, complete primary opcode map, exception
+and memory-ordering model, worked encodings, semantic test vectors, glossary,
+and system reference tables.
 
-The Markdown sources are normative. The v0.4.0 release PDFs are generated
-from the frozen Markdown of the three volumes.
+The Markdown sources are normative. The v0.5.0 release PDFs cover Volume 1
+and Volume 2; the Appendix is Markdown-only in this release.

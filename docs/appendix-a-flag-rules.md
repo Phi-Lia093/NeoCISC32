@@ -1,7 +1,7 @@
 # Appendix A — Flag-Setting Rules {#flag-setting-rules}
 
 This appendix defines the flag calculations referenced by the instruction
-entries. All results are architectural. Revision 0.4.0 has no undefined
+entries. All results are architectural. Revision 0.5.0 has no undefined
 flag outputs; an entry that says a flag is unchanged means that it retains
 its previous value.
 

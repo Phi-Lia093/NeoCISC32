@@ -7,7 +7,7 @@ in Volume 2. It does not replace the normative chapters.
 
 | Index | Register | Access | Notes |
 |:---|:---|:---|:---|
-| `00H`–`1FH` | `CPUID0`–`CPUID31` | R: any CPL; W: none | Read-only, all zero in v0.4.0 |
+| `00H`–`1FH` | `CPUID0`–`CPUID31` | R: any CPL; W: none | Read-only, all zero in v0.5.0 |
 | `20H` | `CMS` | R/W: K only | Current machine status |
 | `21H` | `TRAP_EIP` | R/W: K only | Saved return EIP |
 | `22H` | `TRAP_CAUSE` | R: K only | Vector in bits 7:0; error code in bits 31:8 |
@@ -16,6 +16,9 @@ in Volume 2. It does not replace the normative chapters.
 | `25H` | `TIMER_COMPARE` | R/W: K only | Core timer compare |
 | `26H` | `TIMER_CTRL_STATUS` | bit access: K only | Timer control/pending |
 | `27H` | `PT_BASE` | R/W: K only | 4 KB-aligned root physical base in bits 31:12 |
+| `28H` | `DBG_CTRL` | R/W: all CPL | Debug control and breakpoint mask |
+| `29H`–`37H` | `DBG_ADDR0`–`DBG_ADDR14` | R/W: all CPL | Breakpoint virtual addresses |
+| `38H` | `DBG_STATUS` | R: all CPL | Most recent `#DB` cause; write `#GP` |
 | `10000H + 2v` | `INT_HANDLER(v)` | R/W: K only | Handler EIP, `v=0..255` |
 | `10000H + 2v + 1` | `INT_ATTR(v)` | R/W: K only | Gate attributes |
 | Other | reserved | — | `#UD` on access |
@@ -34,6 +37,7 @@ read-only register write `#GP`.
 | 4 | `GIE` | global interrupt enable |
 | 5 | `PE` | paging enable |
 | 10 | `SAVED_GIE` | GIE saved on trap, hardware-written |
+| 11 | `DBG_EN` | Kernel-only master enable for CPL 3 debug |
 | Other | reserved | read 0, ignore writes |
 
 ## Gates and vectors
@@ -54,13 +58,34 @@ read-only register write `#GP`.
 | 2 | `#GP` |
 | 3 | `#PF` |
 | 4 | `#FP` reserved (no current producer) |
-| 5–15 | reserved hardware exceptions |
+| 5 | `#DB` debug exception |
+| 6–15 | reserved hardware exceptions |
 | 16–255 | software `INT`, timer, external hardware interrupt sources |
 
 Trap entry saves `TRAP_EIP`, `RET_CPL`, `SAVED_GIE`, and clears `GIE`. It
 does not save or change `rSP`, EFLAGS, or GPRs. `IRET` restores EIP, CPL,
 and GIE from `TRAP_EIP`, `RET_CPL`, and `SAVED_GIE`; it does not restore
 EFLAGS or `rSP`.
+
+## Debug support (28H–38H)
+
+`CMS.DBG_EN` (bit 11) is Kernel-only. When zero, single-step and hardware
+breakpoints are disabled but debug registers retain user-written values;
+`BP` and `INT 5` remain gate-governed software traps. Debug events are
+active only at CPL 3.
+
+`DBG_CTRL`: bit 0 `STEP`; bits 15:11 = `R4..R0` for `DBG_ADDR0`–`4`
+(read); bits 10:6 = `W4..W0` for `DBG_ADDR5`–`9` (write); bits 5:1 =
+`X4..X0` for `DBG_ADDR10`–`14` (execute). The field from bit 15 to bit 1 is
+`RRRRRWWWWWXXXXX`. `DBG_ADDRn` holds a virtual address. A data breakpoint
+matches any accessed byte at that address; execute breakpoints compare the
+instruction's first byte. `DBG_STATUS` has the same bit layout: bit 0
+`STEP_HIT`, bit 15:1 hit map. It is read-only and is overwritten by each
+`#DB`; `BP`/`INT 5` write zero.
+
+`#DB` uses vector 5 and error code 0. Hardware debug events do not clear
+`STEP`. `DBG_CTRL`, `DBG_ADDRn`, and `DBG_STATUS` are documented in Volume 2,
+[Debug Support](volume2/05-debug-support.md#debug-support).
 
 ## TRAP_CAUSE (22H)
 
@@ -127,20 +152,24 @@ leaves `PE` unchanged) invalidates all TLB entries.
 | `33H` | `IRET` | none |
 | `34H` | `TLBINV` | none; all entries; K only |
 | `35H` | `TLBINV va` | `va`: imm32/reg32; K only |
+| `E0H` | `BP` | none; software vector 5; not gated by `CMS.DBG_EN` |
 
 ## Reset and initialization checklist
 
-Reset: CPL=0; `GIE=0`, `PE=0`, `SAVED_GIE=0`, `RET_CPL=0`; CPUID fields
-zero; trap registers, timer, and `PT_BASE` zero; all gates disabled.
+Reset: CPL=0; `GIE=0`, `PE=0`, `SAVED_GIE=0`, `RET_CPL=0`, `DBG_EN=0`;
+CPUID fields zero; trap registers, timer, `PT_BASE`, `DBG_CTRL`,
+`DBG_ADDR0`–`DBG_ADDR14`, and `DBG_STATUS` zero; all gates disabled.
 
 Before enabling GIE or entering user mode:
 
-1. install gates 0–4 (and any software/hardware vectors);
+1. install gates 0–5 (and any software/hardware vectors), including gate 5
+   before enabling debug;
 2. initialize kernel entry scratch, stack pointers used by the stub, and
    supervisor mappings for entry code and scratch;
 3. build page tables, write `PT_BASE`, then set `CMS.PE=1`;
 4. set timer compare/control and a 16–255 timer vector if used;
-5. set `CMS.GIE=1` only when a complete entry context exists.
+5. configure `CMS.DBG_EN=1` only after gate 5 and a handler are ready;
+6. set `CMS.GIE=1` only when a complete entry context exists.
 
 On trap entry, GIE has been cleared and the old GIE is in `SAVED_GIE`.
 Kernel entry code must switch and save `rSP`, EFLAGS, GPRs, and any trap

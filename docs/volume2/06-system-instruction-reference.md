@@ -1,9 +1,62 @@
 # System Instruction Reference
 
-This chapter defines the five system instruction families. All operands use
-the uniform tagged format of Volume 1. These instructions do not modify
-EFLAGS. Opcodes `30H`–`35H` extend the primary map without changing the 47
-base integer opcodes `00H`–`2FH`.
+This chapter defines the five system instruction families and the `BP`
+debug instruction in Volume 2. All operands use the uniform tagged format of
+Volume 1. These instructions do not modify EFLAGS. Opcodes `30H`–`35H` and
+`E0H` extend the map without changing the 47 base integer opcodes
+`00H`–`2FH`.
+
+## BP — Breakpoint
+
+| Opcode | Instruction | Description |
+|:---|:---|:---|
+| `E0` | `BP` | One-byte software breakpoint; vector 5 |
+
+**Operation**
+
+```text
+IF predicate is false THEN
+    perform no trap;
+ELSE
+    (* identical gate checks and trap state to INT with vector 5 *)
+    IF gate[5].ENABLE = 0 OR CPL > gate[5].DPL
+       OR gate[5].TARGET_CPL > CPL THEN
+        raise #GP;
+    FI;
+    TRAP_EIP     ← EIP + length(BP instruction);
+    CMS.RET_CPL  ← CPL;
+    CMS.SAVED_GIE ← GIE;
+    CMS.CPL      ← gate[5].TARGET_CPL;
+    CMS.GIE      ← 0;
+    TRAP_CAUSE   ← 5;
+    DBG_STATUS   ← 0;
+    EIP          ← INT_HANDLER(5);
+FI;
+```
+
+**Description**
+
+`BP` has no operands. It occupies one byte (`E0H`), or two bytes with a
+predicate prefix. In normal execution it is the short form of `INT 5`:
+software vector 5 with `TRAP_EIP` pointing to the next instruction and error
+code zero. It uses gate 5 under the software `INT` rules (`ENABLE`, `DPL`,
+`TARGET_CPL`), not the synchronous-exception rule. A failed gate check
+raises `#GP`.
+
+`CMS.DBG_EN` does not disable `BP`; it remains a software trap subject to
+gate 5 even when hardware single-step and breakpoints are disabled. A false
+predicate suppresses the trap. Delivery of `BP` writes zero to `DBG_STATUS`.
+`BP` does not itself cause a single-step `#DB`.
+
+**Flags Affected**
+
+None.
+
+**Exceptions**
+
+`#GP` if the gate is disabled, the DPL check fails, or `TARGET_CPL > current
+CPL`. `BP` performs no memory access. A false predicate suppresses the trap
+and the gate check.
 
 ## LDCR — Load Control Register
 
@@ -28,7 +81,8 @@ DST ← value;
 `LDCR` reads the selected 32-bit control register into `dst`. If the index
 and destination are the same register, the old register value is used as
 the index and the control-register value then replaces it. `CPUID0`–`CPUID31`
-are readable at any CPL. All other assigned control registers require CPL0.
+and the debug registers `28H`–`38H` are readable at any CPL. All other
+assigned control registers require CPL0.
 
 An unassigned control-register index raises `#UD`; an assigned register
 whose read privilege is not met raises `#GP`. `LDCR` does not access memory
@@ -82,6 +136,10 @@ entire TLB as defined in [Memory Management](03-memory-management.md#memory-mana
 Writing `TIMER_CTRL_STATUS` with `IRQ_ENABLE=1` and `VECTOR<16` raises
 `#GP` and leaves the register unchanged.
 
+`DBG_CTRL` (`28H`) and `DBG_ADDR0`–`DBG_ADDR14` (`29H`–`37H`) are writable at
+all CPL. `DBG_STATUS` (`38H`) is read-only; a write raises `#GP`. All other
+assigned writable control registers require CPL0.
+
 `STCR` does not access memory or change EFLAGS. A false predicate suppresses
 the write and permission checks.
 
@@ -124,6 +182,7 @@ CMS.SAVED_GIE ← GIE;
 CMS.CPL ← gate[v].TARGET_CPL;
 CMS.GIE ← 0;
 TRAP_CAUSE ← v;
+IF v = 5 THEN DBG_STATUS ← 0; FI;
 EIP ← INT_HANDLER(v);
 ```
 
@@ -134,9 +193,11 @@ eight bits; an operating system may configure a gate at vectors 0–15 for
 software invocation with a sufficient DPL. For the usual user-callable
 kernel gate, set `DPL=3` and a compatible `TARGET_CPL` such as 0.
 
-The return `TRAP_EIP` is the instruction after `INT`. The instruction saves
-no general register, stack pointer, or EFLAGS. It clears `GIE` after saving
-its old value in `SAVED_GIE`. A memory source is read before the trap; a
+The return `TRAP_EIP` is the instruction after `INT`; `TRAP_CAUSE` receives
+vector `v` and error code zero. If `v=5`, `DBG_STATUS` is cleared to zero.
+Software `INT 5` is not gated by `CMS.DBG_EN`. The instruction saves no
+general register, stack pointer, or EFLAGS. It clears `GIE` after saving its
+old value in `SAVED_GIE`. A memory source is read before the trap; a
 page fault on that read is an ordinary precise exception. Invalid encoding
 or unsupported source operands raise `#UD`. A failed gate check raises
 `#GP` and does not partially enter the handler.

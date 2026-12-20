@@ -1,9 +1,8 @@
 # PDFs are generated only at an explicitly requested release. Other local
 # PDFs are not tracked.
 *.pdf
-!NeoCISC32-v0.4.0-Volume1-Basic-Integer-Instructions.pdf
-!NeoCISC32-v0.4.0-Volume2-Privileged-Programming.pdf
-!NeoCISC32-v0.4.0-Appendix.pdf
+!NeoCISC32-v0.5.0-Volume1-Basic-Integer-Instructions.pdf
+!NeoCISC32-v0.5.0-Volume2-Privileged-Programming.pdf
 
 # Local PDF build and render intermediates.
 .build/

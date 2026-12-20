@@ -1,11 +1,11 @@
 # Privileged Programming Model
 
 Volume 2 defines the privileged programming interface of NeoCISC32 revision
-0.4.0. It extends the base integer architecture of Volume 1 with control
-registers, traps and gates, paging, and a core-local timer. The operand
-format, EFLAGS layout, and architecturally visible registers are those of
-Volume 1; the shared technical appendices are in the separate Appendix
-volume.
+0.5.0. It extends the base integer architecture of Volume 1 with control
+registers, traps and gates, paging, a core-local timer, and CPL 3 debug
+support. The operand format, EFLAGS layout, and architecturally visible
+registers are those of Volume 1; the shared technical appendices are in the
+separate Appendix.
 
 ## Privilege levels
 
@@ -25,8 +25,12 @@ transition to a more privileged level.
   permissions and the checks on privileged system instructions.
 - Rings 1 and 2 are supervisor levels. They may run gates configured with
   `TARGET_CPL` 1 or 2 and may access supervisor-only (`U=0`) pages.
-- **All system control registers are Kernel-only (CPL 0).** CPL 1–3 cannot
-  access them except for the read-only CPUID fields.
+- **System configuration and trap control registers are Kernel-only
+  (CPL 0).** CPL 1–3 cannot access them except for the read-only CPUID
+  fields. The debug control, breakpoint-address, and status registers are
+  the user-accessible exception defined in [Debug Support](05-debug-support.md#debug-support).
+- Hardware debug mechanisms (single-step and hardware breakpoints) are
+  active only at CPL 3. CPL 0–2 never generate a debug event from them.
 - Some system instructions are themselves allowed at any CPL but consult gate
   permissions or the saved privilege state. `INT` and `IRET` are the normal
   privilege-transition instructions.
@@ -117,6 +121,9 @@ are suppressed.
 | `00000025H` | `TIMER_COMPARE` | R/W: K only | Core timer compare value |
 | `00000026H` | `TIMER_CTRL_STATUS` | bitwise access; K only | Timer control and pending status |
 | `00000027H` | `PT_BASE` | R/W: K only | Page-table root physical base |
+| `00000028H` | `DBG_CTRL` | R/W: all CPL | Debug control and breakpoint enable mask |
+| `00000029H`–`00000037H` | `DBG_ADDR0`–`DBG_ADDR14` | R/W: all CPL | Hardware breakpoint virtual addresses |
+| `00000038H` | `DBG_STATUS` | R: all CPL | Debug-event status for the most recent `#DB` |
 | `00010000H + 2v` | `INT_HANDLER(v)` | R/W: K only | Handler EIP for vector `v` |
 | `00010000H + 2v + 1` | `INT_ATTR(v)` | R/W: K only | Attribute word for vector `v` |
 | Other values | reserved | — | `#UD` on access |
@@ -125,7 +132,7 @@ are suppressed.
 `00010000H`–`000101FFH`. They replace a memory interrupt table and the
 former per-vector enable bitmap.
 
-`CPUID0`–`CPUID31` are all zero in revision 0.4.0. Their fields are reserved
+`CPUID0`–`CPUID31` are all zero in revision 0.5.0. Their fields are reserved
 for later identification and feature reporting; software MUST NOT infer a
 feature that is not normatively defined by this manual. A write to any
 CPUID field raises `#GP`.
@@ -142,13 +149,20 @@ CPUID field raises `#GP`.
 | 5 | `PE` | RW | Paging enable |
 | 9:6 | Reserved | — | Read zero; writes ignored |
 | 10 | `SAVED_GIE` | RW | Old GIE saved by trap entry |
-| 31:11 | Reserved | — | Read zero; writes ignored |
+| 11 | `DBG_EN` | RW: K only | Debug master enable for CPL 3 single-step and hardware breakpoints |
+| 31:12 | Reserved | — | Read zero; writes ignored |
 
 `RET_CPL` and `SAVED_GIE` are loaded by hardware on every trap entry and
 restored by `IRET`. Kernel software may read or write them to construct or
 alter a saved context. Writing `CPL` has no effect; it is read-only. Writing
 `CMS` through `STCR` (even if the PE bit is left unchanged) or writing
 `PT_BASE` causes a full TLB invalidation.
+
+`DBG_EN` is writable only by the kernel. When it is zero, CPL 3 single-step
+and hardware breakpoints are disabled, but the user-accessible debug
+registers remain readable/writable and retain their values. `BP` and software
+`INT 5` are not disabled by `DBG_EN`; they remain ordinary gate-governed
+software traps. See [Debug Support](05-debug-support.md#debug-support).
 
 There is no interrupt-priority-level field. The global maskable-interrupt
 control is `GIE`; per-vector control is the gate `ENABLE` bit defined in
@@ -164,7 +178,9 @@ event:
 
 | Event | Saved `TRAP_EIP` |
 |:---|:---|
-| Synchronous exception | Address of the faulting instruction, including a predicate prefix |
+| Synchronous exception other than debug `#DB` | Address of the faulting instruction, including a predicate prefix |
+| Debug `#DB`: single-step or data breakpoint | Address of the next instruction |
+| Debug `#DB`: execute breakpoint | Address of the matching instruction (including any prefix) |
 | `INT vector` | Address of the instruction following `INT` |
 | Hardware or timer interrupt | Next instruction boundary of the interrupted context |
 
@@ -241,9 +257,11 @@ checks are in [Traps and Interrupts](02-traps-and-interrupts.md#traps-and-interr
 At architectural reset, the current CPL is 0 and the following initial
 values apply:
 
-- `CMS.GIE = 0`, `CMS.PE = 0`, `CMS.SAVED_GIE = 0`, `CMS.RET_CPL = 0`;
+- `CMS.GIE = 0`, `CMS.PE = 0`, `CMS.SAVED_GIE = 0`, `CMS.RET_CPL = 0`,
+  `CMS.DBG_EN = 0`;
 - all CPUID fields are zero;
 - `TRAP_EIP`, `TRAP_CAUSE`, `PF_ADDR`, and `PT_BASE` are zero;
+- `DBG_CTRL`, `DBG_ADDR0`–`DBG_ADDR14`, and `DBG_STATUS` are zero;
 - timer count, compare, control, and pending state are zero;
 - all vector gates are disabled (`ENABLE = 0`).
 

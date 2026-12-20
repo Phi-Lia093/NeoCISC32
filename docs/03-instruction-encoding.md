@@ -1,6 +1,6 @@
 # Instruction Encoding
 
-NeoCISC32 revision 0.4.0 uses variable-length, byte-aligned instructions.
+NeoCISC32 revision 0.5.0 uses variable-length, byte-aligned instructions.
 An instruction consists of an optional predicate prefix, one opcode byte,
 and a schema-defined sequence of tagged operands. Every explicit operand—
 register, memory, immediate, relative target, or special—is encoded in the
@@ -138,14 +138,25 @@ descriptor in little-endian byte order:
 | 13:12 | `scale` | `00` = 1, `01` = 2, `10` = 4, `11` = 8 |
 | 11:7 | `base` | Five-bit GPR code when `Bpresent = 1`; zero otherwise |
 | 6:2 | `index` | Five-bit GPR code when `Ipresent = 1`; zero otherwise |
-| 1:0 | `dispMode` | `00` = none, `01` = disp8, `10` = disp32, `11` reserved |
+| 1:0 | `dispMode` | `00` = none, `01` = disp8, `10` = disp32, `11` = EIP-relative disp32 |
 
 The effective address is:
 
 ```text
-EA = (Bpresent ? baseRegister : 0)
+baseTerm = Bpresent ? baseRegister : (dispMode = 11 ? EIP_next : 0)
+EA = baseTerm
    + (Ipresent ? indexRegister × scale : 0)
    + displacement
+```
+
+`EIP_next` is the address of the instruction after the complete instruction,
+including its predicate prefix and all immediate bytes. Additions wrap
+modulo 2^32. The EIP-relative form is valid only when `Bpresent=0` and the
+`base` field is zero; when `dispMode=11`, an index is optional:
+
+```text
+[EIP + disp32]                  ; Ipresent = 0
+[EIP + index*scale + disp32]    ; Ipresent = 1
 ```
 
 The scale is `1`, `2`, `4`, or `8`; the addition wraps modulo 2^32. There
@@ -158,11 +169,14 @@ Canonical validity rules:
 - If `Bpresent = 0`, the `base` field MUST be zero.
 - If `Ipresent = 0`, the `index` field and `scale` MUST both be zero.
 - If both `Bpresent` and `Ipresent` are zero, `dispMode` MUST be `10`
-  (absolute `disp32`).
-- `dispMode = 11` is reserved.
+  (absolute `disp32`) or `11` (EIP-relative `disp32`).
+- `dispMode = 11` requires `Bpresent = 0`; `Ipresent` may be zero or one.
+  The base field is zero and the index fields follow the normal canonical
+  rules.
 - If `dispMode = 00`, no displacement bytes follow; if `01`, one signed
-  byte follows; if `10`, four little-endian bytes follow. A `disp8` is
-  sign-extended before addition.
+  byte follows; if `10` or `11`, four little-endian bytes follow. A `disp8` is
+  sign-extended before addition. A `disp32` is a 32-bit two's-complement
+  displacement added modulo 2^32.
 
 These rules allow all of:
 
@@ -175,10 +189,14 @@ These rules allow all of:
 [base + index*scale]
 [base + index*scale + disp8]
 [base + index*scale + disp32]
+[EIP + disp32]
+[EIP + index*scale + disp32]
 ```
 
-There is no EIP-relative address form. `LEA` uses the same descriptor but
-its `EA` operand has no memory width and never performs a data access.
+EIP is an implicit base and has no five-bit GPR code; all 32 register codes
+remain available for real GPRs. `LEA` uses the same descriptor, including the
+EIP-relative form, but its `EA` operand has no memory width and never performs
+a data access.
 
 ## Operand widths and immediate rules
 
@@ -288,10 +306,11 @@ operand. Thus `PUSH [mem]`, `POP [mem]`, and `CALL [mem]` are permitted.
 
 There are 48 one-byte opcode schemas: one for each of the 47 instruction
 families, plus a second schema for `RET imm32` (the no-operand `RET` uses
-the primary family opcode). Opcode values `00H`–`2FH` are assigned in
-alphabetical family order; `30H`–`EFH` are reserved, and `F0H`–`FFH` are
-predicate prefixes. The exact assignment is given in
-[Opcode Map](appendix-b-opcode-map.md#appendix-b).
+the primary family opcode). These base schemas occupy `00H`–`2FH` in
+alphabetical family order. Volume 2 assigns additional primary schemas
+outside the base range (`30H`–`35H` and `E0H`); all unassigned primary
+values are reserved, and `F0H`–`FFH` are predicate prefixes. The exact
+full assignment is given in [Opcode Map](appendix-b-opcode-map.md#appendix-b).
 
 The tag stream alone does not decide the number of operands; the opcode
 schema does. For example, `ADD` has exactly three operands
@@ -347,6 +366,9 @@ shown; adding a valid prefix adds one byte at the front.
 | `SHL r10,r9L,r12` | `29 2A 09 2C` | 4 | Count register is a byte alias; low five bits used |
 | `CMPXCHG r13,r12,[r10+8]` | `0D 2D 2C 60 01 85 08` | 7 | Source-first: expected, new value, destination |
 | `MOV r31,[r8+r9*8+12345678H]` | `17 3F 60 26 F4 78 56 34 12` | 9 | Store `r31` to memory |
+| `MOV r31,[EIP+12345678H]` | `17 3F 60 03 00 78 56 34 12` | 9 | Store `r31`; descriptor `0003H` selects EIP-relative `disp32` |
+| `MOV [EIP+12345678H],r31` | `17 60 03 00 78 56 34 12 3F` | 9 | Load `r31` from EIP-relative memory |
+| `LEA [EIP+r10*4+10H],r5` | `16 C2 2B 60 10 00 00 00 25` | 9 | Effective address is `EIP_next + r10*4 + 10H` |
 | `BSWAP r17,r18` | `05 31 32` | 3 | Non-destructive unary operation |
 | `JMP −5` | `15 C1 FB FF FF FF` | 6 | `REL32` special operand; target is five bytes before the next EIP |
 | `PRED NE JMP −5` | `F5 15 C1 FB FF FF FF` | 7 | Prefix is included in the length and relative target |
@@ -356,6 +378,16 @@ For `ADD [r8+r9*4+10H],r10,r12`, the address descriptor word is `E425H`:
 It is stored as the little-endian bytes `25 E4`. The `mem32` tag is `60H`.
 The following `10H` is the signed `disp8`; then come the source register tag
 `2AH` (`reg32 r10`) and destination tag `2CH` (`reg32 r12`).
+
+For `MOV r31,[EIP+12345678H]`, the source reg32 tag `3FH` comes after the
+opcode, then the `mem32` tag `60H` and descriptor `0003H` (bytes `03 00`):
+`Bpresent=0`, `Ipresent=0`, `base=0`, `dispMode=11`; the following four bytes
+`78 56 34 12` are the EIP-relative displacement. With operands reversed as
+`MOV [EIP+12345678H],r31`, the `mem32` tag and descriptor come first and
+the destination reg32 tag is last. For the `LEA` example, `Ipresent=1`,
+scale 4, index `r10`, and `dispMode=11` produce descriptor `602BH` (bytes
+`2B 60`); the resulting EA is `EIP_next + r10*4 + 10H` and no data memory is
+accessed.
 
 `ADD [r8+10H],r9,[r8+10H]` has two `mem32` slots with the same address; it
 is the required explicit form of in-place memory addition. It reads the
@@ -368,7 +400,7 @@ instruction is not an atomic read-modify-write.
 There is no RX extension, no RX.R/RX.X/RX.B field, no ModR/M, no SIB, no R3
 byte, no direction bit, no opcode-embedded `+rd` field, and no immediate
 group extension. The old two-operand and one-operand in-place forms of the
-converted instructions are not aliases in revision 0.4.0. Old v0.2 opcode
+converted instructions are not aliases in revision 0.5.0. Old v0.2 opcode
 numbers have no meaning in this map.
 
 ## How to read the instruction reference
@@ -392,7 +424,8 @@ uses the following sequence:
    produce `#UD` for an illegal encoding; memory forms can produce `#PF`;
    the locked memory `CMPXCHG` can also produce `#GP`; divide and remainder
    forms can produce `#DE`.
-6. **Notes**, where present.
+
+An optional `Notes` paragraph may follow the Exceptions paragraph.
 
 The operand order is source-first and destination-last. All ordinary
 operands, including the destination, use the tagged operand format. The

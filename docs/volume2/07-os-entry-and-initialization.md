@@ -1,7 +1,7 @@
 # Initialization and Operating-System Flows
 
 This chapter collects the required initialization order and complete
-operating-system event flows for revision 0.4.0. All examples are
+operating-system event flows for revision 0.5.0. All examples are
 single-core. The architecture-defined state is in the control registers;
 kernel stack tops, entry scratch slots, task contexts, and scheduling data
 are ordinary kernel memory managed by the operating system.
@@ -61,8 +61,8 @@ restore EFLAGS or `rSP`.
 
 A kernel should initialize in this order:
 
-1. **Gates for synchronous exceptions.** Configure `INT_HANDLER(0..4)` and
-   `INT_ATTR(0..4)` with `ENABLE=1`, suitable `TARGET_CPL`, and `DPL` as
+1. **Gates for synchronous exceptions.** Configure `INT_HANDLER(0..5)` and
+   `INT_ATTR(0..5)` with `ENABLE=1`, suitable `TARGET_CPL`, and `DPL` as
    desired. A missing gate for a synchronous exception causes fatal stop.
 2. **Kernel entry scratch and stacks.** Initialize the kernel mappings and
    the memory variables referenced by the entry stub. These are OS data, not
@@ -75,9 +75,12 @@ A kernel should initialize in this order:
 5. **Timer.** Program `TIMER_COUNT`, `TIMER_COMPARE`, and
    `TIMER_CTRL_STATUS`; make sure `VECTOR` is 16–255 before setting
    `IRQ_ENABLE`.
-6. **Enable interrupts.** Set `CMS.GIE=1` when the kernel is ready to accept
+6. **Debug support (optional).** Leave `CMS.DBG_EN=0` until a CPL 0 debug
+   handler is ready. Configure gate 5 and a handler, then let the kernel set
+   `CMS.DBG_EN=1` when user-mode debugging should be available.
+7. **Enable interrupts.** Set `CMS.GIE=1` when the kernel is ready to accept
    maskable hardware interrupts.
-7. **Enter user code.** Prepare the user GPRs, EFLAGS, and `rSP`, set
+8. **Enter user code.** Prepare the user GPRs, EFLAGS, and `rSP`, set
    `TRAP_EIP` to the user entry, set `CMS.RET_CPL=3`, set `CMS.SAVED_GIE` to
    the desired user-mode GIE, and execute `IRET`.
 
@@ -158,3 +161,24 @@ the count and continues.
 The timer handler uses the same save/restore protocol as any hardware
 interrupt. Software may also poll `TIMER_CTRL_STATUS` or clear the pending
 bit by writing 1 to bit 31.
+
+## Debug exception flow
+
+Hardware debug events are active only at CPL 3 and only when the Kernel has
+set `CMS.DBG_EN=1`. A user program may write `DBG_CTRL` and
+`DBG_ADDR0`–`DBG_ADDR14` while debug is disabled; the values persist. The
+Kernel may use `CMS.DBG_EN=0` to make single-step and hardware breakpoints
+inactive without clearing those registers.
+
+When an enabled debug event occurs at CPL 3, vector 5 delivers `#DB` through
+the normal synchronous trap entry. `TRAP_CAUSE` is vector 5 with error code
+zero, and `DBG_STATUS` records the single-step/breakpoint cause. The handler
+is entered at the gate's `TARGET_CPL`. A CPL 0 handler is outside debug scope;
+a CPL 3 handler remains subject to enabled debug events and must clear
+`STEP` as needed. The processor does not clear `STEP` on `#DB` entry.
+
+`BP` and software `INT 5` are not gated by `CMS.DBG_EN`; they are ordinary
+software traps using gate 5's `DPL`, `ENABLE`, and `TARGET_CPL` checks. A
+software vector-5 trap writes zero to `DBG_STATUS`. An OS that wants
+per-task debug registers must save/restore them on context switches because
+the debug registers are global to the core.

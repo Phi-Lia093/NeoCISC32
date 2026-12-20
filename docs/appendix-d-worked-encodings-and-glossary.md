@@ -1,7 +1,7 @@
 # Appendix D — Worked Encodings and Glossary {#appendix-d}
 
 This appendix gives byte-level examples, semantic test vectors, and a
-compact glossary for revision 0.4.0. The examples are consequences of the
+compact glossary for revision 0.5.0. The examples are consequences of the
 uniform operand tags and the source-first instruction forms.
 
 ## Predicate-prefix examples
@@ -96,6 +96,25 @@ The control-register index and `STCR` source in these examples are `imm32`
 or `reg32` only; `LDCR` destination is `reg32` only. `LDCR`/`STCR` do not
 change EFLAGS. `IRET` does not push or pop a stack frame.
 
+### EIP-relative and debug examples
+
+| Assembly syntax | Encoding | Length | Meaning |
+|:---|:---|:---:|:---|
+| `MOV r31,[EIP+12345678H]` | `17 3F 60 03 00 78 56 34 12` | 9 | Store `r31` to memory at `EIP_next+12345678H`; descriptor `0003H` |
+| `MOV [EIP+12345678H],r31` | `17 60 03 00 78 56 34 12 3F` | 9 | Load `r31` from memory at `EIP_next+12345678H` |
+| `LEA [EIP+r10*4+10H],r5` | `16 C2 2B 60 10 00 00 00 25` | 9 | EA is `EIP_next + r10*4 + 10H`; no data access |
+| `BP` | `E0` | 1 | Short software trap to vector 5 |
+| `LDCR 28H,r5` | `30 A0 28 00 00 00 25` | 7 | Read `DBG_CTRL` into `r5` at any CPL |
+| `STCR r6,28H` | `31 26 A0 28 00 00 00` | 7 | Write `r6` to `DBG_CTRL` at any CPL |
+| `LDCR 38H,r3` | `30 A0 38 00 00 00 23` | 7 | Read the read-only `DBG_STATUS` |
+
+For those `MOV` examples, `EIP_next` is the address after the complete
+nine-byte instruction; the first form is a store and the second is a load.
+The `LEA` descriptor is `602BH` (bytes `2B 60`):
+`dispMode=11`, `Ipresent=1`, scale 4, index `r10`, and base field zero.
+An unassigned or illegal control-register index, or a write to `DBG_STATUS`,
+follows the `LDCR`/`STCR` exception rules in Volume 2.
+
 ## Semantic test vectors
 
 Flags not named are unchanged; the listed results are the ones the
@@ -140,6 +159,7 @@ its overflow flags are zero.
 **Address descriptor.** The two-byte little-endian field following a
 `mem8`, `mem32`, or `EA` tag. It carries independent base/index presence
 bits, scale, five-bit base and index codes, and displacement mode.
+`dispMode=11` selects the implicit EIP-relative `disp32` form.
 
 **Architectural state.** The registers, flags, memory-visible state, and
 privilege state whose values software can observe or depend on.
@@ -155,6 +175,26 @@ are defined in Volume 2.
 `RET_CPL`, `GIE`, `PE`, and `SAVED_GIE`.
 
 **Dword.** A 32-bit data value, four bytes in memory.
+
+**`#DB`.** The debug exception at vector 5. It is produced by CPL 3
+single-step/hardware-breakpoint events when `CMS.DBG_EN=1`, or by the
+software traps `BP` and `INT 5`.
+
+**`BP`.** The one-byte `E0H` breakpoint instruction, equivalent to `INT 5`
+under gate rules. It is not disabled by `CMS.DBG_EN`.
+
+**`DBG_CTRL`.** Debug control register `28H`: bit 0 `STEP`, bits 15:11
+read enables, bits 10:6 write enables, bits 5:1 execute enables. User R/W.
+
+**`DBG_STATUS`.** Read-only debug status register `38H`, recording the
+single-step/breakpoint causes of the most recent `#DB`.
+
+**`DBG_EN`.** CMS bit 11, Kernel-only master enable for CPL 3 single-step
+and hardware breakpoints. It does not disable `BP`/`INT 5` and does not
+clear user-written debug registers.
+
+**Debug breakpoint.** A CPL 3 event matched by an enabled `DBG_ADDRn` read,
+write, or execute comparison. The addresses are virtual addresses.
 
 **Effective address (`EA`).** The 32-bit virtual address computed from an
 address descriptor before page translation. The special `EA` operand used by
@@ -188,6 +228,10 @@ following instruction on one of sixteen conditions. At most one is allowed.
 **`SAVED_GIE`.** The CMS bit holding the GIE value saved on trap entry and
 restored by `IRET`.
 
+**Single-step.** A CPL 3 debug event after a successfully completed
+instruction when `DBG_CTRL.STEP=1` and `CMS.DBG_EN=1`. Entry to `#DB` does
+not clear `STEP`.
+
 **Reserved.** Not available for use by software in this revision. A reserved
 instruction encoding raises `#UD`; a reserved `EFLAGS` bit reads zero and is
 ignored on write.
@@ -212,37 +256,43 @@ invalidated with `TLBINV` or a paging control-register write when changed.
 or hardware interrupt. Hardware saves only `TRAP_EIP`, `RET_CPL`, and old
 `GIE` (`SAVED_GIE`), records cause/error, and does not write a stack frame.
 
-**Vector.** The eight-bit number 0–255 selecting a gate. Synchronous base
-exceptions use 0–4; hardware interrupt sources use 16–255; software `INT`
+**Vector.** The eight-bit number 0–255 selecting a gate. Synchronous
+exceptions use 0–5; hardware interrupt sources use 16–255; software `INT`
 may use any vector with an eligible gate.
 
 ## Conformance surface
 
-An implementation of revision 0.4.0 conforms to this volume only if it:
+An implementation of revision 0.5.0 conforms to this volume only if it:
 
-1. implements every defined opcode schema in the primary map, every
-   condition code in the predicate prefix, and every defined operand tag and
-   address descriptor;
+1. implements every defined opcode schema in the primary map, including
+   `BP`, every condition code in the predicate prefix, and every defined
+   operand tag and address descriptor;
 2. supports all 32 general registers and their low-byte aliases in every
    live register-selector position, and all 32 as both base and index;
-3. implements the source-first non-destructive three-operand forms of the 23
+3. implements EIP-relative `dispMode=11` with optional index and `disp32`,
+   while retaining absolute `dispMode=10` `disp32` addressing;
+4. implements the source-first non-destructive three-operand forms of the 23
    converted families while rejecting their old two-operand forms and the old
    one-operand unary forms;
-4. produces the defined flag and arithmetic result for every instruction,
+5. produces the defined flag and arithmetic result for every instruction,
    including zero-count, large-count, zero-source, sign-extension, wrap, and
    aliasing cases;
-5. allows at most two explicit memory operand slots, defines the permitted
+6. allows at most two explicit memory operand slots, defines the permitted
    two-memory operations, and rejects a third slot with `#UD`;
-6. raises `#UD`, `#DE`, `#GP`, and `#PF` with the precision and priority of
-   [Appendix C](appendix-c-exception-model.md#appendix-c);
-7. provides locked naturally aligned memory `CMPXCHG` and the sequentially
-   consistent memory model of Appendix C; and
-8. exposes no string, repeat, segment, real-mode, virtual-8086, decimal,
+7. raises `#UD`, `#DE`, `#GP`, `#PF`, and `#DB` with the precision and
+   priority of [Appendix C](appendix-c-exception-model.md#appendix-c);
+8. provides locked naturally aligned memory `CMPXCHG` and the sequentially
+   consistent memory model of Appendix C;
+9. exposes no string, repeat, segment, real-mode, virtual-8086, decimal,
    floating-point, coprocessor, or 16-bit operand state through base
-   instructions.
-9. when the privileged programming interface is claimed, also conforms to
-   all requirements of Volume 2: CMS bit behavior, Kernel-only control
-   registers, gate and `INT`/`IRET` checks, two-level paging and TLB rules,
-   and the core timer.
+   instructions;
+10. when the privileged programming interface is claimed, also conforms to
+    all requirements of Volume 2: CMS bit behavior, Kernel-only system
+    control registers, gate and `INT`/`IRET` checks, two-level paging and TLB
+    rules, and the core timer;
+11. when debug support is claimed, conforms to the CPL 3-only debug rules,
+    `CMS.DBG_EN` gating, debug register/status behavior, `DBG_STATUS`
+    causes, the `#DB`/`BP` vector-5 rules, and the single-step/breakpoint
+    event priority of Volume 2.
 
 Cycle timing and internal structures are outside this conformance surface.

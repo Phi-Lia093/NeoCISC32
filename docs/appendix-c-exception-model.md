@@ -2,7 +2,7 @@
 
 This appendix consolidates synchronous exception behavior, multi-memory
 access ordering, atomic rules, and the base memory ordering of revision
-0.4.0. The control-register/gate layout and trap-delivery procedure are
+0.5.0. The control-register/gate layout and trap-delivery procedure are
 defined in Volume 2 and summarized in Appendix E.
 
 ## Base exception set
@@ -14,11 +14,13 @@ defined in Volume 2 and summarized in Appendix E.
 | `#GP` | 2 | Misaligned locked memory `CMPXCHG`, or a privileged/gate access violation defined in Volume 2 |
 | `#PF` | 3 | Page fault on an instruction fetch or data access |
 | `#FP` | 4 | Reserved for a future floating-point unit; no current instruction produces it |
+| `#DB` | 5 | Debug exception from a CPL 3 debug event, or a software vector-5 trap (`BP`/`INT 5`); defined in Volume 2 |
 
 No other synchronous exception is produced by a base integer instruction
 in this edition. There is no alignment exception for ordinary loads and
 stores, no segment-limit fault, no task-state or gate fault, no coprocessor
-exception, and no string restart state.
+exception, and no string restart state. `#DB` is produced only by the debug
+mechanism and software vector 5.
 
 ## Invalid-opcode exception
 
@@ -52,6 +54,23 @@ instruction, because its length must be known before it can be skipped.
 A valid encoding with a false predicate does not raise a data-dependent
 exception. An incomplete instruction at the end of a mapped page produces an
 instruction-fetch `#PF`, not padding.
+
+## Debug exception
+
+Vector 5 is `#DB`. It has no error code. `#DB` is delivered as a synchronous
+exception through gate 5 and uses the normal hardware trap-entry state
+defined in Volume 2. Its sources are:
+
+- a CPL 3 debug event while `CMS.DBG_EN=1`: single-step, read/write data
+  breakpoint, or execute breakpoint;
+- software `BP` (opcode `E0H`) or `INT 5`, which are ordinary software traps
+  governed by gate 5's DPL and are not disabled by `CMS.DBG_EN`.
+
+For a debug event, `TRAP_EIP` is the next instruction after a single-step or
+data-breakpoint trap, or the instruction address for an execute breakpoint.
+Hardware sets `DBG_STATUS` to the event causes. A `BP`/`INT 5` trap writes
+zero to `DBG_STATUS` and saves the next instruction in `TRAP_EIP`. Debug
+events occur only at CPL 3 and are defined in [Debug Support](volume2/05-debug-support.md#debug-support).
 
 ## Divide and remainder errors
 

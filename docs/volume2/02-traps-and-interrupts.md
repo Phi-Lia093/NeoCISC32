@@ -17,12 +17,16 @@ those items in software.
 | 2 | `#GP`, general-protection exception |
 | 3 | `#PF`, page fault |
 | 4 | `#FP`, reserved for a future floating-point unit; no current producer |
-| 5–15 | Reserved for future hardware exceptions |
+| 5 | `#DB`, debug exception (hardware debug events or software `INT 5`/`BP`) |
+| 6–15 | Reserved for future hardware exceptions |
 | 16–255 | System use: software `INT`, timer, and external hardware interrupts |
 
-Synchronous base exceptions use vectors 0–4. There is no `#FP` producer in
-this revision. Hardware interrupt sources—including the core timer and
-external interrupt lines—MUST use vectors 16–255.
+Synchronous exceptions use vectors 0–5. There is no `#FP` producer in this
+revision. Hardware debug events are synchronous `#DB` exceptions at vector 5;
+they are further constrained to CPL 3 and the CMS/debug enable rules in
+[Debug Support](05-debug-support.md#debug-support). Hardware interrupt
+sources—including the core timer and external interrupt lines—MUST use
+vectors 16–255.
 
 Software `INT` may use any vector 0–255. A software `INT` to a vector in
 0–15 is legal when its gate permits the current CPL. This lets an operating
@@ -75,7 +79,7 @@ maskable sources are pending and eligible, the architecture selects the
 lowest vector number. The platform-level meaning of “pending” for external
 sources is outside this volume.
 
-A **synchronous exception** uses its fixed vector 0–4. It ignores `GIE`,
+A **synchronous exception** uses its fixed vector 0–5. It ignores `GIE`,
 gate `DPL`, and interrupt-source restrictions. It requires `ENABLE = 1` and
 `TARGET_CPL ≤ current CPL`. If that gate is disabled or cannot be entered,
 the processor enters a fatal stopped state; software cannot handle that
@@ -107,7 +111,9 @@ The saved `TRAP_EIP` is:
 
 | Event | Value |
 |:---|:---|
-| Synchronous exception | Address of the faulting instruction, including prefix |
+| Synchronous exception other than debug `#DB` | Address of the faulting instruction, including prefix |
+| Debug `#DB`: single-step or data breakpoint | Address of the next instruction |
+| Debug `#DB`: execute breakpoint | Address of the matching instruction (including any prefix) |
 | `INT vector` | Address of the instruction following `INT` |
 | Hardware or timer interrupt | Next instruction boundary of the interrupted context |
 
@@ -163,8 +169,9 @@ saved state:
 4. `GIE ← CMS.SAVED_GIE`.
 
 `IRET` does not modify `rSP`, EFLAGS, general registers, `TRAP_EIP`,
-`TRAP_CAUSE`, `PF_ADDR`, `SAVED_GIE`, `PE`, or the timer state. The operating
-system MUST restore those items as needed before executing `IRET`.
+`TRAP_CAUSE`, `PF_ADDR`, `SAVED_GIE`, `PE`, the timer state, or the debug
+registers/status. The operating system MUST restore those items as needed
+before executing `IRET`.
 
 `IRET` may be executed at any CPL only under the return-privilege condition
 above. Because `CR_TRAP_EIP` and `CMS` are Kernel-only, user code cannot
@@ -236,14 +243,15 @@ that task's page tables.
 
 This entry model is intended for single-core systems. A future symmetric
 multiprocessor extension needs a per-core scratch base or equivalent
-processor identifier register, which is outside revision 0.4.0.
+processor identifier register, which is outside revision 0.5.0.
 
 ## Initialization rules
 
 Before enabling `GIE`, software MUST:
 
 - initialize `INT_HANDLER(v)` and `INT_ATTR(v)` for every synchronous exception
-  0–4 that may occur (and any vectors it intends to use);
+  0–5 that may occur (and any vectors it intends to use), including gate 5
+  before enabling debug;
 - initialize `K_SAVE_RSP`, `K_STACK_TOP`, `K_SAVE_FLAGS`, and the other kernel
   entry scratch values/mappings;
 - initialize page tables and `PT_BASE` before setting `CMS.PE`;

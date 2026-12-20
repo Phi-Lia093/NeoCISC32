@@ -1,6 +1,6 @@
 # Instruction Set Overview
 
-The NeoCISC32 revision 0.4.0 base integer instruction set has **47
+The NeoCISC32 revision 0.5.0 base integer instruction set has **47
 instruction families**. Every explicit operand in this chapter uses the
 uniform tagged format. The alphabetical reference in the next chapter is
 authoritative for operand roles, widths, encodings, and results.
@@ -123,7 +123,7 @@ instruction length and in relative target calculations.
 
 ## Removed instruction classes
 
-Revision 0.4.0 contains no `CLC`, `STC`, `CMC`, `CLD`, `STD`, `PUSHAD`,
+Revision 0.5.0 contains no `CLC`, `STC`, `CMC`, `CLD`, `STD`, `PUSHAD`,
 `POPAD`, `PUSHFD`, `POPFD`, `LEAVE`, `CDQ`, `RCL`, `RCR`, `LOOP`, `LOOPE`,
 `LOOPNE`, `JECXZ`, or `XCHG`. It also contains no `MOVS`, `STOS`, `LODS`,
 `SCAS`, `CMPS`, repeat prefix, string-control byte, `REP`, `REPE`, or

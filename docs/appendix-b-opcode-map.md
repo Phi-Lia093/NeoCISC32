@@ -27,7 +27,7 @@ is the high hexadecimal digit, so row `20`, column `2` is opcode `22H`.
 | `B0` | — | — | — | — | — | — | — | — |
 | `C0` | — | — | — | — | — | — | — | — |
 | `D0` | — | — | — | — | — | — | — | — |
-| `E0` | — | — | — | — | — | — | — | — |
+| `E0` | BP | — | — | — | — | — | — | — |
 | `F0` | PRED | PRED | PRED | PRED | PRED | PRED | PRED | PRED |
 
 | High | `8` | `9` | `A` | `B` | `C` | `D` | `E` | `F` |
@@ -49,18 +49,19 @@ is the high hexadecimal digit, so row `20`, column `2` is opcode `22H`.
 | `E0` | — | — | — | — | — | — | — | — |
 | `F0` | PRED | PRED | PRED | PRED | PRED | PRED | PRED | PRED |
 
-There are **54 defined opcode schemas** over **52 families**: the 47 base
-families plus the separate `RET imm32` schema give 48 schemas at `00H`–`2FH`;
+There are **55 defined opcode schemas** over **53 families**: the 47 base
+families plus the separate `RET imm32` schema give 48 schemas at `00H`–`2FH`.
 Volume 2 adds five system families and six schemas at `30H`–`35H` (`LDCR`,
-`STCR`, `INT`, `IRET`, `TLBINV` all, and `TLBINV va`). There are **186
-reserved non-prefix primary opcodes** (`36H`–`EFH`) and **16 predicate-prefix
-bytes** (`F0H`–`FFH`), accounting for all 256 byte values. `SAL` is an alias
-for `SHL` and has no separate opcode.
+`STCR`, `INT`, `IRET`, `TLBINV` all, and `TLBINV va`) and the `BP` family at
+`E0H`. There are **185 reserved non-prefix primary opcodes** (`36H`–`DFH`
+and `E1H`–`EFH`) and **16 predicate-prefix bytes** (`F0H`–`FFH`), accounting
+for all 256 byte values. `SAL` is an alias for `SHL` and has no separate
+opcode.
 
 The base map is alphabetical by family: `ADC` is `00H`, `ADD` is `01H`, and
 so on; the last base family `XOR` is `2EH`. The system schemas occupy
-`30H`–`35H`. No revision 0.2.0 opcode value or direction convention is
-retained.
+`30H`–`35H`, and `BP` is at `E0H`. No revision 0.2.0 opcode value or
+direction convention is retained.
 
 ## Predicate prefixes
 
@@ -118,19 +119,23 @@ For `mem8`, `mem32`, and `EA`, the two bytes after the tag are a little-endian
 | 13:12 | `scale` | `00` = 1, `01` = 2, `10` = 4, `11` = 8 |
 | 11:7 | `base` | Five-bit GPR code when present; zero when absent |
 | 6:2 | `index` | Five-bit GPR code when present; zero when absent |
-| 1:0 | `dispMode` | `00` none, `01` disp8, `10` disp32, `11` reserved |
+| 1:0 | `dispMode` | `00` none, `01` disp8, `10` disp32, `11` EIP-relative disp32 |
 
 ```text
-EA = (Bpresent ? baseRegister : 0)
+baseTerm = Bpresent ? baseRegister : (dispMode = 11 ? EIP_next : 0)
+EA = baseTerm
    + (Ipresent ? indexRegister × scale : 0)
    + displacement
 ```
 
-Canonical rules: if `Bpresent=0`, `base` MUST be zero; if `Ipresent=0`,
-`index` and `scale` MUST be zero; if both are absent, `dispMode` MUST be
-`10`; `dispMode=11` is reserved. A `disp8` is sign-extended. There is no
-sentinel register code, so all 32 registers may be a base and all 32 may be
-an index.
+`EIP_next` is the address after the complete instruction, including any
+predicate prefix and immediate bytes. Canonical rules: if `Bpresent=0`,
+`base` MUST be zero; if `Ipresent=0`, `index` and `scale` MUST be zero; if
+both are absent, `dispMode` MUST be `10` (absolute) or `11` (EIP-relative).
+`dispMode=11` requires `Bpresent=0` and permits an optional index. A `disp8`
+is sign-extended. There is no sentinel register code, so all 32 registers
+may be a base and all 32 may be an index; EIP is an implicit base with no
+five-bit register code.
 
 ## Operand roles and limits
 
@@ -153,6 +158,7 @@ an index.
 | Return | `RET` / `RET imm32` | Zero / one imm32 | Opcodes `23H` / `2FH` |
 | Exchange | `CMPXCHG` | Three; dword only | `rExpected` is `reg32` read-write |
 | No-op | `NOP` | Zero | — |
+| Debug breakpoint | `BP` | Zero | Opcode `E0H`; short software trap to vector 5; `CMS.DBG_EN` does not gate it |
 | Control register load/store | `LDCR`, `STCR` | Two; control-register index and data | `crIndex` is `imm32`/`reg32`; `LDCR` `dst` only `reg32`; `STCR` `src` only `imm32`/`reg32`; system instruction, Kernel access checks per CR |
 | Software interrupt | `INT` | One readable source | Low 8 bits are vector 0–255; gate DPL/TargetCPL/Enable rules |
 | Interrupt return | `IRET` | Zero | No stack pop; uses `TRAP_EIP`, `CMS.RET_CPL`, `CMS.SAVED_GIE`; cannot raise privilege |
@@ -177,7 +183,8 @@ The following raise `#UD` before architectural state changes:
 - an em dash in the primary map, or a prefix byte used as an opcode;
 - a reserved tag kind `111`, a reserved special selector, or a nonzero
   reserved payload in a `mem8`, `mem32`, `imm8`, or `imm32` tag;
-- an invalid address descriptor, including a reserved `dispMode`;
+- an invalid address descriptor, including `dispMode=11` with `Bpresent=1`
+  or a nonzero base;
 - a width mismatch, an `imm32` in a byte operation, or a byte
   register/memory data operand on a dword-only schema;
 - a byte `JMP`/`CALL` target, an `imm8` `RET` adjustment, or a non-`reg32`
