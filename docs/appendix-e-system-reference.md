@@ -7,7 +7,7 @@ in Volume 2. It does not replace the normative chapters.
 
 | Index | Register | Access | Notes |
 |:---|:---|:---|:---|
-| `00H`–`1FH` | `CPUID0`–`CPUID31` | R: any CPL; W: none | Read-only, all zero in v0.5.0 |
+| `00H`–`1FH` | `CPUID0`–`CPUID31` | R: any CPL; W: none | Read-only zero fields |
 | `20H` | `CMS` | R/W: K only | Current machine status |
 | `21H` | `TRAP_EIP` | R/W: K only | Saved return EIP |
 | `22H` | `TRAP_CAUSE` | R: K only | Vector in bits 7:0; error code in bits 31:8 |
@@ -19,6 +19,8 @@ in Volume 2. It does not replace the normative chapters.
 | `28H` | `DBG_CTRL` | R/W: all CPL | Debug control and breakpoint mask |
 | `29H`–`37H` | `DBG_ADDR0`–`DBG_ADDR14` | R/W: all CPL | Breakpoint virtual addresses |
 | `38H` | `DBG_STATUS` | R: all CPL | Most recent `#DB` cause; write `#GP` |
+| `39H` | `VFP_CSR` | R/W: all CPL, SIMD enabled | Vector FP rounding/flags; `SIMD_EN=0` gives `#VC` |
+| `3AH`–`41H` | `VMASK0_LO`–`VMASK3_HI` | R/W: all CPL, SIMD enabled | Four 64-bit mask registers; `SIMD_EN=0` gives `#VC` |
 | `10000H + 2v` | `INT_HANDLER(v)` | R/W: K only | Handler EIP, `v=0..255` |
 | `10000H + 2v + 1` | `INT_ATTR(v)` | R/W: K only | Gate attributes |
 | Other | reserved | — | `#UD` on access |
@@ -26,7 +28,8 @@ in Volume 2. It does not replace the normative chapters.
 `LDCR crIndex,dst`: `crIndex` is `imm32`/`reg32`, `dst` is `reg32` only.
 `STCR src,crIndex`: both operands are `imm32`/`reg32` only. Other tag
 classes raise `#UD`. Unassigned index `#UD`; access privilege or whole
-read-only register write `#GP`.
+read-only register write `#GP`. An actual access to `VFP_CSR` or a mask
+register while `SIMD_EN=0` raises `#VC`; a false predicate suppresses it.
 
 ## CMS (20H)
 
@@ -38,7 +41,12 @@ read-only register write `#GP`.
 | 5 | `PE` | paging enable |
 | 10 | `SAVED_GIE` | GIE saved on trap, hardware-written |
 | 11 | `DBG_EN` | Kernel-only master enable for CPL 3 debug |
+| 12 | `SIMD_EN` | Kernel-only master enable for SIMD and vector state |
 | Other | reserved | read 0, ignore writes |
+
+A write to CMS invalidates the TLB only when the value of `PE` changes. A
+write to `PT_BASE` always invalidates the full TLB. Volume 3 defines
+`SIMD_EN`, `#VC`, and lazy vector-state saving.
 
 ## Gates and vectors
 
@@ -59,13 +67,38 @@ read-only register write `#GP`.
 | 3 | `#PF` |
 | 4 | `#FP` reserved (no current producer) |
 | 5 | `#DB` debug exception |
-| 6–15 | reserved hardware exceptions |
+| 6 | `#VC` hardware-generated SIMD-disabled exception |
+| 7–15 | reserved hardware exceptions |
 | 16–255 | software `INT`, timer, external hardware interrupt sources |
 
 Trap entry saves `TRAP_EIP`, `RET_CPL`, `SAVED_GIE`, and clears `GIE`. It
-does not save or change `rSP`, EFLAGS, or GPRs. `IRET` restores EIP, CPL,
-and GIE from `TRAP_EIP`, `RET_CPL`, and `SAVED_GIE`; it does not restore
-EFLAGS or `rSP`.
+does not save or change `rSP`, EFLAGS, GPRs, vector registers, masks, or
+`VFP_CSR`. `IRET` restores EIP, CPL, and GIE from `TRAP_EIP`, `RET_CPL`, and
+`SAVED_GIE`; it does not restore EFLAGS, `rSP`, or `SIMD_EN`. Software `INT 6`
+raises `#GP` and never produces `#VC`.
+
+## SIMD (Volume 3)
+
+- `v0`–`v31`: 32 × 512-bit vector registers, 2048 bytes total.
+- `VFP_CSR` (`39H`): bits 1:0 `RND`; bit 3 `IE`, bit 4 `ZE`, bit 5 `OE`,
+  bit 6 `UE`, bit 7 `PE`; other bits reserved. Floating-point exceptions are
+  flags only; `#FP` stays reserved.
+- `VMASK0`–`VMASK3`: four 64-bit masks, each a low/high pair at
+  `3AH`–`41H`.
+- `CMS.SIMD_EN=0`: every valid SIMD state read/write raises `#VC`, including
+  `LDCR`/`STCR` access to `VFP_CSR` and masks. A false predicate is a NOP;
+  invalid vector encoding still raises `#UD` first.
+- SIMD memory operands are 64-byte-aligned and must not cross a page;
+  otherwise `#GP` before paging. Vector memory accesses are not atomic.
+- The SIMD instruction domain begins with `C0H`, followed by VOP and VEXT.
+  In that domain `reg32` tags name `v` registers, `mem32` names a 64-byte
+  block, and special tags `C3H`–`C6H` name the masks.
+- The four logical masks are usable by compare, select, and mask-logic
+  operations. General shuffles and gather/scatter are outside revision
+  1.0.0.
+- The nine direct constants are `VPI`, `VHALFPI`, `VQUARTERPI`, `V2PI`,
+  `VLN2`, `VLOG2E`, `VLOG10E`, `VSQRT2`, and `VE` at VOPs `60H`–`68H`.
+- The 59 vector VOP assignments and their semantics are in Volume 3.
 
 ## Debug support (28H–38H)
 
@@ -100,6 +133,12 @@ instruction's first byte. `DBG_STATUS` has the same bit layout: bit 0
 | 11 | X: instruction fetch |
 | 12 | RSVD: reserved/invalid entry format |
 | 31:13 | zero |
+
+For a SIMD integer division `#DE`, `TRAP_CAUSE[31:8]` instead carries:
+bit 31 = 1; bits 15:10 = lowest failing lane; bits 9:8 = reason (`00`
+divide-by-zero, `01` signed quotient overflow); other bits zero. Scalar
+`#DE` and all other ordinary exceptions report zero unless separately
+defined.
 
 ## Core timer (24H–26H)
 
@@ -139,8 +178,9 @@ lowest vector.
 For 4 KB pages, effective R/W/X/U is AND of PDE and PTE. For 4 MB pages,
 only the PDE applies. Lacking R/W/X/U for the access type/CPL causes `#PF`.
 Reserved/misaligned entries also cause `#PF`. Update page tables then execute
-`TLBINV` or `TLBINV va`; any write to `PT_BASE` or to `CMS` (even one that
-leaves `PE` unchanged) invalidates all TLB entries.
+`TLBINV` or `TLBINV va`; any write to `PT_BASE` or a CMS write that changes
+`PE` invalidates all TLB entries. A CMS write that leaves `PE` unchanged
+does not invalidate the TLB.
 
 ## System opcode schemas
 
@@ -148,7 +188,7 @@ leaves `PE` unchanged) invalidates all TLB entries.
 |:---:|:---|:---|
 | `30H` | `LDCR crIndex,dst` | `crIndex`: imm32/reg32; `dst`: reg32 |
 | `31H` | `STCR src,crIndex` | `src`: imm32/reg32; `crIndex`: imm32/reg32 |
-| `32H` | `INT vector` | any readable source; low 8 bits are vector |
+| `32H` | `INT vector` | any readable source; low 8 bits are vector; vector 6 raises `#GP` |
 | `33H` | `IRET` | none |
 | `34H` | `TLBINV` | none; all entries; K only |
 | `35H` | `TLBINV va` | `va`: imm32/reg32; K only |
@@ -156,20 +196,26 @@ leaves `PE` unchanged) invalidates all TLB entries.
 
 ## Reset and initialization checklist
 
-Reset: CPL=0; `GIE=0`, `PE=0`, `SAVED_GIE=0`, `RET_CPL=0`, `DBG_EN=0`;
-CPUID fields zero; trap registers, timer, `PT_BASE`, `DBG_CTRL`,
-`DBG_ADDR0`–`DBG_ADDR14`, and `DBG_STATUS` zero; all gates disabled.
+Reset: CPL=0; `GIE=0`, `PE=0`, `SAVED_GIE=0`, `RET_CPL=0`, `DBG_EN=0`,
+`SIMD_EN=0`; CPUID fields zero; trap registers, timer, `PT_BASE`, `DBG_CTRL`,
+`DBG_ADDR0`–`DBG_ADDR14`, and `DBG_STATUS` zero; `v0`–`v31`, mask registers,
+and `VFP_CSR` flags zero, with `VFP_CSR.RND` round-to-nearest-even; all gates
+disabled.
 
 Before enabling GIE or entering user mode:
 
-1. install gates 0–5 (and any software/hardware vectors), including gate 5
-   before enabling debug;
+1. install gates 0–6 (and any software/hardware vectors), including gate 5
+   before enabling debug and gate 6 before enabling SIMD or clearing
+   `CMS.SIMD_EN`;
 2. initialize kernel entry scratch, stack pointers used by the stub, and
    supervisor mappings for entry code and scratch;
 3. build page tables, write `PT_BASE`, then set `CMS.PE=1`;
-4. set timer compare/control and a 16–255 timer vector if used;
-5. configure `CMS.DBG_EN=1` only after gate 5 and a handler are ready;
-6. set `CMS.GIE=1` only when a complete entry context exists.
+4. initialize any vector save areas and lazy-save owner tracking if SIMD is
+   used;
+5. set timer compare/control and a 16–255 timer vector if used;
+6. configure `CMS.DBG_EN=1` only after gate 5 and a handler are ready;
+7. enable SIMD only after gate 6 and the vector state protocol are ready;
+8. set `CMS.GIE=1` only when a complete entry context exists.
 
 On trap entry, GIE has been cleared and the old GIE is in `SAVED_GIE`.
 Kernel entry code must switch and save `rSP`, EFLAGS, GPRs, and any trap

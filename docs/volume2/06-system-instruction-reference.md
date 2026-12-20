@@ -80,13 +80,16 @@ DST ← value;
 
 `LDCR` reads the selected 32-bit control register into `dst`. If the index
 and destination are the same register, the old register value is used as
-the index and the control-register value then replaces it. `CPUID0`–`CPUID31`
-and the debug registers `28H`–`38H` are readable at any CPL. All other
-assigned control registers require CPL0.
+the index and the control-register value then replaces it. `CPUID0`–`CPUID31`,
+the debug registers `28H`–`38H`, and the vector control registers `39H`–`41H`
+are readable at any CPL. `VFP_CSR` and `VMASK` reads are available only when
+`CMS.SIMD_EN=1`; when SIMD is disabled, an actual access raises `#VC`. All
+other assigned control registers require CPL0.
 
 An unassigned control-register index raises `#UD`; an assigned register
-whose read privilege is not met raises `#GP`. `LDCR` does not access memory
-and does not change EFLAGS. A false predicate suppresses the access.
+whose read privilege is not met raises `#GP`; a vector-control read when
+`SIMD_EN=0` raises `#VC`. `LDCR` does not access memory and does not change
+EFLAGS. A false predicate suppresses the access, including `#VC`.
 
 An unassigned index encoded as `imm32` is a decode-time `#UD` and is not
 suppressed by a false predicate. For a `reg32` index, the value is checked
@@ -100,8 +103,9 @@ None.
 **Exceptions**
 
 `#UD` for an unsupported operand tag or unassigned control-register index;
-`#GP` for insufficient privilege. No data page fault is produced by the
-instruction itself.
+`#GP` for insufficient privilege; `#VC` for an actual read of `VFP_CSR` or a
+vector mask register while `SIMD_EN=0`. No data page fault is produced by
+the instruction itself.
 
 ## STCR — Store Control Register
 
@@ -130,15 +134,18 @@ reserved bits inside a writable control register read zero and ignore
 writes unless the entry says otherwise. Writing an entirely read-only
 register raises `#GP` before any state changes.
 
-`CMS.CPL` is read-only; writing it has no effect. Any `STCR` to `CMS`
-(including one that leaves `PE` unchanged) or to `PT_BASE` invalidates the
-entire TLB as defined in [Memory Management](03-memory-management.md#memory-management).
+`CMS.CPL` is read-only; writing it has no effect. A write to `CMS` invalidates
+the entire TLB only when the value of `PE` changes; a write that leaves `PE`
+unchanged does not invalidate the TLB. Any write to `PT_BASE` invalidates the
+entire TLB, as defined in [Memory Management](03-memory-management.md#memory-management).
 Writing `TIMER_CTRL_STATUS` with `IRQ_ENABLE=1` and `VECTOR<16` raises
 `#GP` and leaves the register unchanged.
 
 `DBG_CTRL` (`28H`) and `DBG_ADDR0`–`DBG_ADDR14` (`29H`–`37H`) are writable at
-all CPL. `DBG_STATUS` (`38H`) is read-only; a write raises `#GP`. All other
-assigned writable control registers require CPL0.
+all CPL. `DBG_STATUS` (`38H`) is read-only; a write raises `#GP`. The vector
+control registers `VFP_CSR` and `VMASK0_LO`–`VMASK3_HI` (`39H`–`41H`) are
+writable at all CPL when `SIMD_EN=1`; an actual write while disabled raises
+`#VC`. All other assigned writable control registers require CPL0.
 
 `STCR` does not access memory or change EFLAGS. A false predicate suppresses
 the write and permission checks.
@@ -155,7 +162,8 @@ None.
 
 `#UD` for an unsupported operand tag or unassigned control-register index;
 `#GP` for insufficient privilege, a write to a read-only register, or an
-invalid timer-control combination.
+invalid timer-control combination; `#VC` for an actual write of a vector
+control register while `SIMD_EN=0`.
 
 ## INT — Software Interrupt
 
@@ -171,6 +179,7 @@ low eight bits of the source value; upper bits are ignored. `INT` ignores
 
 ```text
 v ← SRC AND FFH;                  (* read source before the trap *)
+IF v = 6 THEN raise #GP; FI;
 IF gate[v].ENABLE = 0 OR CPL > gate[v].DPL
    OR gate[v].TARGET_CPL > CPL THEN
     raise #GP;                    (* original INT is the faulting instruction *)
@@ -188,10 +197,12 @@ EIP ← INT_HANDLER(v);
 
 **Description**
 
-`INT` is a software trap. Vectors 0–255 are all representable by the low
-eight bits; an operating system may configure a gate at vectors 0–15 for
-software invocation with a sufficient DPL. For the usual user-callable
-kernel gate, set `DPL=3` and a compatible `TARGET_CPL` such as 0.
+`INT` is a software trap. Vectors 0–255 are representable by the low eight
+bits except that vector 6 is forbidden: `INT 6` raises `#GP` and never enters
+the vector-6 handler. An operating system may configure a gate at vectors
+0–15 other than 6 for software invocation with a sufficient DPL. For the
+usual user-callable kernel gate, set `DPL=3` and a compatible `TARGET_CPL`
+such as 0.
 
 The return `TRAP_EIP` is the instruction after `INT`; `TRAP_CAUSE` receives
 vector `v` and error code zero. If `v=5`, `DBG_STATUS` is cleared to zero.
@@ -209,10 +220,10 @@ None.
 **Exceptions**
 
 `#UD` for an unsupported operand encoding or invalid source width/role;
-`#PF` if a memory vector source cannot be read; `#GP` if the gate is
-disabled, the DPL check fails, or `TARGET_CPL > current CPL`. The #GP itself
-is delivered through gate 2; if that gate cannot be entered, the processor
-enters fatal stop.
+`#PF` if a memory vector source cannot be read; `#GP` if the vector is 6,
+the gate is disabled, the DPL check fails, or `TARGET_CPL > current CPL`.
+The #GP itself is delivered through gate 2; if that gate cannot be entered,
+the processor enters fatal stop.
 
 ## IRET — Interrupt Return
 
@@ -283,8 +294,9 @@ InvalidateTLBEntriesCovering(SRC);
 `TLBINV` removes cached translations so subsequent address translation sees
 updated page tables. The address form invalidates every cached translation
 covering the virtual address, including a cached 4 MB translation when one
-covers that address. Any `STCR` to `CMS` or `PT_BASE` already causes a full
-invalidation.
+covers that address. Any `STCR` to `PT_BASE`, or a write to `CMS` that changes
+`PE`, already causes a full invalidation. A `CMS` write that leaves `PE`
+unchanged does not.
 
 `TLBINV` does not modify page tables, memory, or EFLAGS and cannot raise a
 page fault by itself. A false predicate suppresses the invalidation and the

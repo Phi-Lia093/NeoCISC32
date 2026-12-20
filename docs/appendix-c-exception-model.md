@@ -1,26 +1,28 @@
 # Appendix C — Exceptions and Faults {#appendix-c}
 
 This appendix consolidates synchronous exception behavior, multi-memory
-access ordering, atomic rules, and the base memory ordering of revision
-0.5.0. The control-register/gate layout and trap-delivery procedure are
-defined in Volume 2 and summarized in Appendix E.
+access ordering, and memory ordering. The control-register/gate layout and
+trap-delivery procedure are defined in Volume 2 and summarized in Appendix E.
+Volume 3 defines the SIMD exception behavior and the hardware-only `#VC`.
 
 ## Base exception set
 
 | Name | Vector | Architectural cause |
 |:---|:---:|:---|
-| `#DE` | 0 | Division or remainder error in `DIV`, `REM`, `IDIV`, or `IREM` |
+| `#DE` | 0 | Division or remainder error in scalar `DIV`/`REM`/`IDIV`/`IREM` or vector `VDIVQ`/`VDIVR` |
 | `#UD` | 1 | Invalid or reserved opcode, operand encoding, width, or memory count |
 | `#GP` | 2 | Misaligned locked memory `CMPXCHG`, or a privileged/gate access violation defined in Volume 2 |
 | `#PF` | 3 | Page fault on an instruction fetch or data access |
-| `#FP` | 4 | Reserved for a future floating-point unit; no current instruction produces it |
+| `#FP` | 4 | Reserved for a future floating-point unit; no current instruction produces it, including SIMD floating-point |
 | `#DB` | 5 | Debug exception from a CPL 3 debug event, or a software vector-5 trap (`BP`/`INT 5`); defined in Volume 2 |
+| `#VC` | 6 | Hardware-generated SIMD state access while `CMS.SIMD_EN=0`; defined in Volume 3 |
 
-No other synchronous exception is produced by a base integer instruction
-in this edition. There is no alignment exception for ordinary loads and
-stores, no segment-limit fault, no task-state or gate fault, no coprocessor
-exception, and no string restart state. `#DB` is produced only by the debug
-mechanism and software vector 5.
+No other synchronous exception is produced by the base integer or SIMD
+instruction sets. There is no alignment exception for ordinary scalar loads
+and stores, no segment-limit fault, no task-state or gate fault, and no string
+restart state. `#DB` is produced only by the debug mechanism and software
+vector 5. `#VC` is produced only by the SIMD-disabled condition described in
+Volume 3. Software `INT 6` raises `#GP`.
 
 ## Invalid-opcode exception
 
@@ -42,6 +44,9 @@ mechanism and software vector 5.
 - an invalid operand role, such as an immediate destination or an `EA`
   operand outside `LEA`;
 - a third explicit memory operand;
+- for a vector instruction, a reserved VOP, reserved or nonmatching VEXT type,
+  nonzero reserved VEXT bits, an invalid vector operand tag, or a mask tag in
+  an invalid position (Volume 3);
 - for system instructions, an unsupported operand tag or an unassigned
   control-register index (Volume 2).
 
@@ -54,6 +59,33 @@ instruction, because its length must be known before it can be skipped.
 A valid encoding with a false predicate does not raise a data-dependent
 exception. An incomplete instruction at the end of a mapped page produces an
 instruction-fetch `#PF`, not padding.
+
+## SIMD exceptions
+
+SIMD instructions add the following architectural cases. They are precise and
+save no vector register, mask, or `VFP_CSR` state automatically.
+
+- `#UD`: invalid vector encoding, type, operand role, or immediate control.
+  Validation occurs before the predicate and before the `SIMD_EN` check.
+- `#VC` (vector 6): a valid, predicate-true SIMD state access of any kind
+  while `CMS.SIMD_EN=0`. The list includes vector loads/stores, mask and
+  comparison operations, and `LDCR`/`STCR` access to `VFP_CSR` or `VMASK`.
+  `#VC` has error code zero and is not software-invocable.
+- `#GP`: a SIMD vector memory operand that is not 64-byte aligned or whose
+  64-byte block crosses a page boundary. The alignment/page-containment check
+  occurs before paging.
+- `#PF`: an aligned SIMD memory operand whose page is not accessible.
+- `#DE`: a vector integer divide/remainder lane has a zero divisor, or a
+  `VDIVQ` lane has signed quotient overflow (`VDIVR` of `MIN_INT ÷ −1` returns
+  zero without overflow). The destination vector is unchanged and the lowest
+  failing lane and reason are encoded in `TRAP_CAUSE[31:8]`.
+- `#FP` is not raised by SIMD floating-point. IEEE exceptional behavior is
+  recorded only in the sticky flags of `VFP_CSR`.
+
+The priority for a SIMD instruction is: complete decode `#UD`; evaluate the
+predicate; false predicate is a NOP; then `#VC` for disabled SIMD; then the
+`#GP` alignment/page-containment check; then `#PF`; then execution and
+integer `#DE` if applicable. Full semantics are in Volume 3.
 
 ## Debug exception
 
@@ -240,6 +272,12 @@ locked. A normal instruction with two memory operands, including repeated
 same-address `ADD [EA],rS,[EA]`, is not automatically atomic. There is no
 unlocked memory variant of `CMPXCHG`, no standalone `LOCK` prefix, and no
 load-linked/store-conditional primitive in this revision.
+
+Vector block accesses are non-atomic and follow the byte-component ordering
+defined in Volume 3: a 64-byte vector load or store is an ordered sequence of
+independent byte accesses in ascending address order, each in the ordinary
+sequential-consistency order. The `VLDBCST` element read follows the same
+byte-component rule for its selected element.
 
 ## Trap delivery
 

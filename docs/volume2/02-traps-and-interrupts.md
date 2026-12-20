@@ -16,22 +16,26 @@ those items in software.
 | 1 | `#UD`, invalid opcode or operand/control-register access |
 | 2 | `#GP`, general-protection exception |
 | 3 | `#PF`, page fault |
-| 4 | `#FP`, reserved for a future floating-point unit; no current producer |
+| 4 | `#FP`, reserved for a future floating-point unit; no current producer and not raised by the SIMD extension |
 | 5 | `#DB`, debug exception (hardware debug events or software `INT 5`/`BP`) |
-| 6–15 | Reserved for future hardware exceptions |
+| 6 | `#VC`, hardware-generated SIMD-disabled exception |
+| 7–15 | Reserved for future hardware exceptions |
 | 16–255 | System use: software `INT`, timer, and external hardware interrupts |
 
-Synchronous exceptions use vectors 0–5. The architecture has no `#FP`
+Synchronous exceptions use vectors 0–6. The architecture has no `#FP`
 producer. Hardware debug events are synchronous `#DB` exceptions at vector 5;
 they are further constrained to CPL 3 and the CMS/debug enable rules in
-[Debug Support](05-debug-support.md#debug-support). Hardware interrupt
-sources—including the core timer and external interrupt lines—MUST use
-vectors 16–255.
+[Debug Support](05-debug-support.md#debug-support). `#VC` at vector 6 is
+raised only by a valid SIMD state access while `CMS.SIMD_EN=0`; Volume 3
+defines it completely. Hardware interrupt sources—including the core timer
+and external interrupt lines—MUST use vectors 16–255.
 
-Software `INT` may use any vector 0–255. A software `INT` to a vector in
-0–15 is legal when its gate permits the current CPL. This lets an operating
-system deliberately route software invocations to a low-numbered vector
-when it configures that gate for software use.
+Software `INT` may use any vector 0–255 except vector 6. A software `INT 6`
+raises `#GP` and never produces `#VC`, regardless of the vector-6 gate.
+For vectors other than 6, a software `INT` to a vector in 0–15 is legal when
+its gate permits the current CPL. This lets an operating system deliberately
+route software invocations to a low-numbered vector when it configures that
+gate for software use.
 
 ## Gates
 
@@ -57,9 +61,10 @@ Interrupt enable is controlled by the gate `ENABLE` bit and the global `GIE`.
 
 A **software `INT`** is allowed when all of the following hold:
 
-1. `ENABLE = 1`;
-2. `current CPL ≤ DPL`;
-3. `TARGET_CPL ≤ current CPL`.
+1. the vector is not 6;
+2. `ENABLE = 1`;
+3. `current CPL ≤ DPL`;
+4. `TARGET_CPL ≤ current CPL`.
 
 Failure of any condition raises `#GP`; the `#GP` itself is delivered through
 gate 2. `GIE` and the hardware-interrupt source restrictions do not apply to
@@ -79,11 +84,12 @@ maskable sources are pending and eligible, the architecture selects the
 lowest vector number. The platform-level meaning of “pending” for external
 sources is outside this volume.
 
-A **synchronous exception** uses its fixed vector 0–5. It ignores `GIE`,
+A **synchronous exception** uses its fixed vector 0–6. It ignores `GIE`,
 gate `DPL`, and interrupt-source restrictions. It requires `ENABLE = 1` and
 `TARGET_CPL ≤ current CPL`. If that gate is disabled or cannot be entered,
 the processor enters a fatal stopped state; software cannot handle that
-exception without a valid gate.
+exception without a valid gate. `#VC` is a synchronous exception and uses
+the vector-6 gate under these rules.
 
 ## Trap entry
 
@@ -118,7 +124,7 @@ The saved `TRAP_EIP` is:
 | Hardware or timer interrupt | Next instruction boundary of the interrupted context |
 
 `TRAP_CAUSE` bits 7:0 hold the vector. Bits 31:8 hold the error code; it is
-zero except for page faults. For `#PF`, the error-code bits are defined in
+zero except for page faults and vector integer-division `#DE`. For `#PF`, the error-code bits are defined in
 [Privileged Programming Model](01-privileged-programming-model.md#trap-cause-registers).
 `PF_ADDR` receives the faulting virtual address for `#PF` only.
 
@@ -146,6 +152,7 @@ INT vector
 - `INT` is a software trap. It ignores `GIE` and does not require a vector
   to be in 16–255; gate `ENABLE`, `DPL`, and `TARGET_CPL` checks apply as
   above.
+- Software `INT 6` is forbidden and raises `#GP`; it never raises `#VC`.
 - On a permitted trap, saved `TRAP_EIP` is the address after the `INT`
   instruction. `TRAP_CAUSE` has vector `v` and error code zero.
 - If the gate check fails, `INT` raises `#GP` with the original `INT` as the
@@ -169,9 +176,9 @@ saved state:
 4. `GIE ← CMS.SAVED_GIE`.
 
 `IRET` does not modify `rSP`, EFLAGS, general registers, `TRAP_EIP`,
-`TRAP_CAUSE`, `PF_ADDR`, `SAVED_GIE`, `PE`, the timer state, or the debug
-registers/status. The operating system MUST restore those items as needed
-before executing `IRET`.
+`TRAP_CAUSE`, `PF_ADDR`, `SAVED_GIE`, `PE`, `SIMD_EN`, the timer state, or
+the debug registers/status. The operating system MUST restore those items as
+needed before executing `IRET`.
 
 `IRET` may be executed at any CPL only under the return-privilege condition
 above. Because `CR_TRAP_EIP` and `CMS` are Kernel-only, user code cannot
@@ -250,8 +257,8 @@ processor identifier register, which is outside this architecture.
 Before enabling `GIE`, software MUST:
 
 - initialize `INT_HANDLER(v)` and `INT_ATTR(v)` for every synchronous exception
-  0–5 that may occur (and any vectors it intends to use), including gate 5
-  before enabling debug;
+  0–6 that may occur (and any vectors it intends to use), including gate 5
+  before enabling debug and gate 6 before using the disabled-SIMD protocol;
 - initialize `K_SAVE_RSP`, `K_STACK_TOP`, `K_SAVE_FLAGS`, and the other kernel
   entry scratch values/mappings;
 - initialize page tables and `PT_BASE` before setting `CMS.PE`;

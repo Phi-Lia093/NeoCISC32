@@ -1,9 +1,8 @@
 # Appendix A — Flag-Setting Rules {#flag-setting-rules}
 
 This appendix defines the flag calculations referenced by the instruction
-entries. All results are architectural. Revision 0.5.0 has no undefined
-flag outputs; an entry that says a flag is unchanged means that it retains
-its previous value.
+entries. All results are architectural. No flag output is undefined; an entry
+that says a flag is unchanged means that it retains its previous value.
 
 ## Register and mask
 
@@ -260,3 +259,20 @@ Every affected output is defined.
 `CLF`, `STF`, `RVF`, and `MOV src,EFLAGS`, `mask` or `data` means only the
 defined bits selected by the operand are affected. All other instructions
 leave all status flags unchanged unless their own entry states otherwise.
+
+## Vector floating-point flags
+
+SIMD instructions do not modify EFLAGS. Vector floating-point status is in
+`VFP_CSR` (`39H`):
+
+- bits 1:0: `RND` — `00` round-to-nearest-even, `01` round-toward-zero,
+  `10` round-toward-positive, `11` round-toward-negative;
+- bit 3 `IE` (invalid), bit 4 `ZE` (divide-by-zero), bit 5 `OE` (overflow),
+  bit 6 `UE` (underflow), and bit 7 `PE` (inexact) are sticky flags;
+- bits 31:8 and bit 2 are reserved.
+
+Floating-point exceptions set only these flags. There are no vector
+floating-point traps and `#FP` at vector 4 remains reserved. A vector integer
+division `#DE` is reported through vector 0 and does not modify EFLAGS or
+`VFP_CSR`. Volume 3 defines the complete rounding, NaN, conversion, and flag
+semantics.

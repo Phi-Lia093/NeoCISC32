@@ -20,19 +20,18 @@ benchmark one.
 - Permitted tracked content: English Markdown under `docs/`, `README.md`,
   this `CLAUDE.md`, unmodified CC-BY-SA-4.0 `LICENSE`, `.gitignore`,
   `.gitattributes`, and release PDFs explicitly approved for a release.
-- The **last committed release** is v0.5.0, whose tracked PDFs were
-  `NeoCISC32-v0.5.0-Volume1-Basic-Integer-Instructions.pdf` and
-  `NeoCISC32-v0.5.0-Volume2-Privileged-Programming.pdf`.
-- The current **v1.0.0 final-volume review** generates
-  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf` and
-  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`. These drafts are
-  intentionally uncommitted and untracked until the maintainer approves them.
-- The **Appendix is Markdown-only**. Do not generate or track an Appendix
-  PDF unless the maintainer explicitly requests one.
-- After this release, development is **Markdown-only** until the maintainer
-  explicitly requests the next release PDF build. Do not rebuild PDFs during
-  ordinary development. At a requested release, rebuild only the volumes the
-  maintainer requests and validate them.
+- The **current release** is v1.0.0. It publishes four PDFs:
+  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf`,
+  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`,
+  `NeoCISC32-v1.0.0-Volume3-Vector-Extension.pdf`, and
+  `NeoCISC32-v1.0.0-Appendix.pdf`. Volume 2 now includes the SIMD control,
+  `#VC`, and TLB rules integrated with Volume 3. The old v0.5.0 PDFs were
+  removed.
+- The **Appendix is published as part of v1.0.0** at
+  `NeoCISC32-v1.0.0-Appendix.pdf`. After this release, development is
+  **Markdown-only** until the maintainer explicitly requests the next release
+  PDF build. Do not rebuild PDFs during ordinary development. At a requested
+  release, rebuild only the volumes the maintainer requests and validate them.
 
 ## Language and style
 
@@ -48,10 +47,11 @@ benchmark one.
   flags, and exception names. Prose hexadecimal uses a trailing `H`; encoding
   table bytes use uppercase hex.
 - Markdown links between files include the target filename and anchor. For
-  links from Volume 2 use paths relative to `docs/volume2/`; from Volume 1 or
-  appendices use paths relative to `docs/`.
+  links from Volume 2 use paths relative to `docs/volume2/`; from Volume 3 use
+  paths relative to `docs/volume3/`; from Volume 1 or appendices use paths
+  relative to `docs/`.
 
-## Final-volume editorial and cover rules (v1.0.0)
+## Final-volume editorial and cover rules
 
 Finalized volumes describe the architecture **as it is**. They MUST NOT contain
 revision histories, changelogs, "Changes in ..." sections, old/new comparisons,
@@ -70,46 +70,59 @@ valid when they define present behavior. The internal invariant notes below
 may name legacy constructs for rule enforcement; those notes are never to be
 copied into a finalized volume.
 
-- **Revision string:** finalized volumes use `1.0.0` on the cover, running
-  headers, contents pages, and PDF metadata.
+- **Revision string:** all four collections — Volume 1, Volume 2, Volume 3,
+  and the Appendix — are revision `1.0.0`. Use that revision on covers,
+  running headers, contents pages, and PDF metadata.
 - **Minimal cover:** the first page contains only the dark title header
   (`ARCHITECTURE SPECIFICATION · VOLUME N`, `NeoCISC32`, `INSTRUCTION SET
   ARCHITECTURE MANUAL`, the volume subtitle, and `Volume N · Revision 1.0.0 ·
-  December 2026`) and the bottom copyright footer. Do not include a lede
+  December 2026` with the revision assigned to that volume) and the bottom
+  copyright footer. Do not include a lede
   sentence, descriptive feature/tagline line, or a
   `REVISION / STATUS / LICENSE` grid.
 - **Attribution:** the cover copyright reads `© 2026 PhiLia093`; PDF metadata
   author is `PhiLia093`. Keep the CC BY-SA 4.0 licence notice and `LICENSE`
   itself intact unless explicitly instructed otherwise.
-- **Final PDF names:**
-  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf` and
-  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`.
-- Apply the same style if the Appendix or another volume is later finalized.
-- Unless the maintainer explicitly requests a commit, treat v1.0.0 final
-  volume drafts as uncommitted review artifacts. Do not push or commit them.
+- **Published PDF names:**
+  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf`,
+  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`,
+  `NeoCISC32-v1.0.0-Volume3-Vector-Extension.pdf`, and
+  `NeoCISC32-v1.0.0-Appendix.pdf`.
+- Apply the same minimal-cover style if another volume is later finalized.
+- After the v1.0.0 release, do not commit or push PDF rebuilds or documentation
+  changes unless the maintainer explicitly requests a new release or edit.
 
-## The three source collections
+## The four source collections
 
-- **Volume 1: Basic Integer Instructions — revision 1.0.0 (final review).** Source:
+- **Volume 1: Basic Integer Instructions — revision 1.0.0.** Source:
   `docs/01-introduction.md`, `02-programming-model.md`,
   `03-instruction-encoding.md`, `04-instruction-set-overview.md`,
   `05-instruction-reference.md`, and `05a`–`05d` reference files.
   It has the 47 base families, 48 base schemas, final EFLAGS layout, EIP-relative
   addressing, and exception vectors 0–5.
-- **Volume 2: Privileged Programming — revision 1.0.0 (final review).** Source:
+- **Volume 2: Privileged Programming — revision 1.0.0.**
+  Source:
   `docs/volume2/01`–`07`:
   privileged programming model, traps/interrupts, MMU, core timer, debug
-  support, system instruction reference, and OS initialization/flows.
-- **Appendix — Markdown only.** Source: `docs/appendix-a` through
-  `appendix-e`. A–D are shared flag/opcode/exception/example references; E is
-  the compact system-programming reference table. Appendices are not inside
-  Volume 1's PDF and have no PDF in this review. The Appendix has not yet
-  received the v1.0.0 editorial cleanup.
+  support, system instruction reference, and OS initialization/flows. It
+  integrates the shared Volume 3 control-register, `SIMD_EN`, `#VC`, and TLB
+  rule.
+- **Volume 3: Vector Extension — revision 1.0.0.** Source:
+  `docs/volume3/01`–`07`: vector programming model, vector encoding and
+  control state, vector memory/data movement, integer operations, floating
+  point operations, SIMD privilege/lazy save, and the vector instruction
+  reference.
+- **Appendix — Reference Tables and Examples, revision 1.0.0.** Source:
+  `docs/appendix-a` through `appendix-e`. A–D are shared
+  flag/opcode/exception/example references; E is the compact
+  system-programming reference table. The v1.0.0 Appendix PDF includes the
+  SIMD extension tables.
 - PDF generation is local tooling only (not tracked). Historical release
   artifacts live in their tags: v0.1.0 and v0.2.0 contain their own PDFs,
   v0.3.0 is Markdown-only, v0.4.0 carried three PDFs (Volume 1, Volume 2,
-  Appendix), and v0.5.0 carried Volume 1 and Volume 2 only. The v1.0.0
-  Volume 1 and Volume 2 final-review drafts are not yet committed.
+  Appendix), v0.5.0 carried Volume 1 and Volume 2 only, and v1.0.0 carried
+  Volume 1 and Volume 2; v1.0.0 publishes all four collections including
+  Volume 3 and the Appendix.
 
 ## Volume 1 invariants (v1.0.0)
 
@@ -128,7 +141,8 @@ copied into a finalized volume.
    zero-extended; neither changes the source. Hardware does not save EFLAGS.
 5. **Vectors:** `#DE`=0, `#UD`=1, `#GP`=2, `#PF`=3, `#FP`=4 (reserved for a
    future FPU; no current producer), `#DB`=5 (debug exception); 6–15 reserved
-   for future hardware exceptions; 16–255 system use. Base integer
+   in Volume 1 and 16–255 system use. Volume 3 assigns vector 6 to hardware
+   `#VC`; 7–15 remain reserved. Base integer
    instructions produce #DE/#UD/#GP/#PF; `#DB` comes from CPL 3 debug events
    or software `INT 5`/`BP`.
 6. Predicate prefix remains optional single `1111cccc` (`F0`–`FF`); at most
@@ -186,10 +200,12 @@ copied into a finalized volume.
       `24H` TIMER_COUNT; `25H` TIMER_COMPARE; `26H` TIMER_CTRL_STATUS;
       `27H` PT_BASE.
     - `28H` DBG_CTRL; `29H`–`37H` DBG_ADDR0–14; `38H` DBG_STATUS.
+    - `39H` VFP_CSR; `3AH`–`41H` VMASK0_LO–VMASK3_HI (four 64-bit masks).
     - `10000H+2v` handler; `10000H+2v+1` gate attr; `v=0..255`.
     - Other indices #UD. System 20–27/gates are K-only. Debug 28–37 are R/W
-      at all CPL; DBG_STATUS is R at all CPL and write #GP. Reserved fields
-      read zero/write ignore unless stated.
+      at all CPL; DBG_STATUS is R at all CPL and write #GP. VFP_CSR and masks
+      are R/W at all CPL only when SIMD_EN=1; an actual access while 0 raises
+      #VC. Reserved fields read zero/write ignore unless stated.
 15. `LDCR crIndex,dst`: crIndex imm32/reg32; **dst reg32 only**. `STCR src,crIndex`:
     src and crIndex imm32/reg32 only. No memory, imm8, reg8, or other tags;
     otherwise #UD. Not privileged opcodes; per-CR access checks. No EFLAGS
@@ -197,12 +213,16 @@ copied into a finalized volume.
     is a decode #UD even under a false predicate; an unassigned reg32 index
     is an execution-time #UD suppressed by a false predicate.
 16. CMS bits: 1:0 CPL RO; 3:2 RET_CPL RW; 4 GIE; 5 PE (paging enable);
-    10 SAVED_GIE; 11 DBG_EN; others reserved. Any `STCR` to CMS or PT_BASE
-    invalidates all TLB even if PE unchanged. RET_CPL and SAVED_GIE are
-    hardware-written on trap; Kernel may read/write for contexts.
+    10 SAVED_GIE; 11 DBG_EN; 12 SIMD_EN (K only, reset 0); others reserved.
+    A CMS write invalidates all TLB only when the **value of PE changes**;
+    any PT_BASE write invalidates all TLB. Writes leaving PE unchanged,
+    including SIMD_EN/DBG_EN toggles, do not flush the TLB. RET_CPL and
+    SAVED_GIE are hardware-written on trap; Kernel may read/write for contexts.
 17. `TRAP_CAUSE` low8 vector, high24 error code. For #PF bits 8=P,9=W,10=U,
-    11=X,12=RSVD; other errors zero. PF_ADDR is last #PF virtual address,
-    only updated on #PF. TRAP_EIP state depends on exception/INT/hardware.
+    11=X,12=RSVD. SIMD #DE high24 is `0x800000 | (lane<<2) | reason`, where
+    bit23 is set, bits7:2 are the lowest failing lane, reason 0=zero divisor
+    or 1=signed quotient overflow. Other scalar errors are zero. PF_ADDR is
+    last #PF virtual address, only updated on #PF. TRAP_EIP depends on event.
 18. Gate attr bits: 0 ENABLE, 2:1 DPL, 4:3 TARGET_CPL; rest reserved. No
     bitmap and no priority/IPL. `#DB` uses gate 5; a hardware debug #DB uses
     synchronous exception rules; `BP`/INT 5 use software INT rules including
@@ -250,17 +270,18 @@ copied into a finalized volume.
 
 25. `INT`: any readable source, low8 vector 0–255; ignores GIE; gate checks
     ENABLE/current CPL≤DPL/TARGET_CPL≤current CPL else #GP. `INT` to0–15 is
-    allowed when gate permits. Hardware interrupt sources (timer/external)
-    still only 16–255.
+    allowed when gate permits **except vector 6**: software `INT 6` always
+    #GP and never #VC. Hardware interrupt sources (timer/external) still only
+    16–255. #VC at vector 6 is hardware-only for SIMD_EN=0.
 26. On any trap: TRAP_EIP←return EIP; CMS.RET_CPL←CPL; CMS.SAVED_GIE←GIE;
     CMS.CPL←gate.TARGET_CPL; CMS.GIE←0; TRAP_CAUSE←(err<<8)|v; on #PF
     PF_ADDR←faulting VA; then EIP←handler. It MUST NOT write a stack or alter
-    rSP/EFLAGS/GPRs/PE/PT_BASE/debug registers. Hardware saves only the minimal
-    EIP/CPL/GIE state.
+    rSP/EFLAGS/GPRs/PE/PT_BASE/debug registers, vector registers, masks,
+    VFP_CSR, or SIMD_EN. Hardware saves only the minimal EIP/CPL/GIE state.
 27. IRET: require RET_CPL≥current CPL else #GP; EIP←TRAP_EIP, CPL←RET_CPL,
     GIE←SAVED_GIE. Does not restore/alter EFLAGS or rSP and never pops stack;
-    does not modify debug state. A false predicate suppresses return. No
-    privilege raise.
+    does not modify debug state or SIMD_EN. A false predicate suppresses
+    return. No privilege raise.
 28. One trap-state set; nested traps overwrite EIP/cause/RET_CPL/SAVED_GIE;
     nested #PF also PF_ADDR. Handler must save before nesting. GIE is saved in
     SAVED_GIE and cleared on entry. No priority; hardware pending eligible
@@ -280,16 +301,96 @@ copied into a finalized volume.
     4KB effective R/W/X/U = AND PDE/PTE; 4MB only PDE; CPL3 requires U at all
     levels; CPL0–2 ignore U; R/W/X independent. Hardware A/D; A/D metadata may
     survive a later fault. PTE.PS=1 or reserved malformed entry -> #PF with
-    P=0,RSVD=1. TLBINV op34 all, 35 va imm32/reg32 K only; any STCR CMS or
-    PT_BASE flushes all; no ASID. #PF vector3, TRAP_CAUSE bits, PF_ADDR.
-32. New opcodes: 30H LDCR,31H STCR,32H INT,33H IRET,34H TLBINV,35H TLBINV va,
-    E0H BP. 47 base +5 system +1 debug = **53 families**, 48+6+1 = **55
-    schemas**; defined bytes `00H`–`35H` and `E0H`; reserved non-prefix
-    `36H`–`DFH` and `E1H`–`EFH` =185; predicate prefixes F0–FF =16; total256.
-    `SAL` alias SHL. System/debug instructions do not modify EFLAGS.
+    P=0,RSVD=1. TLBINV op34 all, 35 va imm32/reg32 K only; only a CMS write
+    that changes PE or a PT_BASE write flushes all; no ASID. #PF vector3,
+    TRAP_CAUSE bits, PF_ADDR.
+32. Scalar opcodes: 30H LDCR,31H STCR,32H INT,33H IRET,34H TLBINV,35H TLBINV
+    va,E0H BP. 47 base +5 system +1 debug = **53 scalar families**, 48+6+1 =
+    **55 scalar schemas**; plus C0H vector escape. Defined primary-byte map:
+    00H–35H, E0H, C0H escape. Reserved non-prefix primaries: **184**
+    (`36H`–`BFH`, `C1H`–`DFH`, `E1H`–`EFH`); predicate prefixes F0–FF =16;
+    total256. Volume 3 assigns **59 VOPs** under C0H. `SAL` alias SHL.
+    System/debug and SIMD instructions do not modify EFLAGS.
 33. Do not add unapproved opcodes, control registers, debug events, priority/IPL,
     trap-stack frames, hardware SP/flags save, or change debug event timing
-    without explicit approval.
+    without explicit approval. The Volume 3 SIMD state, encodings, and
+    float/int semantics require explicit approval to change.
+
+## Volume 3 SIMD invariants (revision 1.0.0)
+
+37. Vector register state is exactly 32 × 512-bit `v0`–`v31` and the four
+    64-bit masks; every vector operation uses a complete 512-bit vector. There
+    are no vector subregister aliases, vector-length controls, or partial-width
+    SIMD modes.
+38. Lane types are `int8`/`uint8`, `int16`/`uint16`, `int32`/`uint32`,
+    `int64`/`uint64`, `fp32`, and `fp64`, codes `1`–`10`; raw `0` is the
+    untyped 512-bit block type used by VLD/VST/VMOV. Codes `11`–`15` are
+    reserved. Lane 0 is least significant and memory lane order is
+    little-endian.
+39. `v` data and GPR data do not move directly. GPRs may provide vector memory
+    address components and the predicate may condition a complete vector
+    instruction; GPRs cannot be vector data sources/destinations or shift
+    counts. Scalar/vector data exchange is memory-only. Control-register
+    access to `VFP_CSR`/`VMASK` is control-plane access, not vector data.
+40. The vector domain begins with primary-byte escape `C0H`, then `VOP`,
+    then `VEXT`. `VEXT[3:0]` is type, `VEXT[7:4]` must be zero. VOP `00H`–`68H`
+    has **59 assigned operations** and all other VOPs are reserved `#UD`.
+    Vector instructions are at most 12 bytes including an optional predicate.
+    In this domain, existing `reg32`-shaped tags name `v0`–`v31`, `mem32`
+    names a 64-byte vector block, and special tags `C3H`–`C6H` name
+    `VMASK0`–`VMASK3`. `reg8`, `mem8`, other special tags, and unused
+    `imm32` are invalid. Address descriptors still use GPR base/index fields.
+41. `VMASK0`–`VMASK3` are four 64-bit logical masks at control-register
+    pairs `3AH`–`41H` (low half then high half). Comparisons write a complete
+    mask with bits above active lanes cleared; mask bit i corresponds to lane
+    i. `VSEL`, `VMASKAND`, `VMASKOR`, `VMASKXOR`, and `VMASKNOT` are the
+    defined mask consumers/producers. There is no separate vector mask file.
+42. `VFP_CSR` at `39H`: bits1:0 RND; bit3 IE, bit4 ZE, bit5 OE, bit6 UE,
+    bit7 PE; other bits reserved. Flags are sticky and software-visible;
+    there are no trap-enable fields. `#FP` remains vector 4 reserved and no
+    SIMD operation raises it. IEEE operations use RN/RZ/RP/RM, no FTZ/DAZ,
+    canonical quiet NaN, and FMA with single rounding.
+43. Vector memory operands must be 64-byte aligned and wholly within one page;
+    otherwise `#GP` before paging. Vector memory accesses are non-atomic.
+    Only `VLD`, `VST`, and `VLDBCST` access memory in this volume. There is no
+    gather/scatter, masked vector load/store, or arithmetic memory destination.
+    Arithmetic SIMD ops are register-only.
+44. Integer arithmetic covers wrapping add/sub, signed/unsigned saturating
+    add/sub, negate, signed abs, min/max, bitwise logic, shifts/rotates by
+    vector or imm8 counts, signed/unsigned low/high multiply, and
+    signed/unsigned quotient/remainder. Integer comparisons write masks, not
+    EFLAGS. Vector integer division raises `#DE` when any lane divides by zero
+    or signed quotient overflows; the complete destination is unchanged and
+    the lowest failing lane/reason is encoded in `TRAP_CAUSE[31:8]`.
+45. FP VOPs cover add, sub, mul, div, sqrt, min, max, abs, neg, copysign, and
+    FMA. `VFCMP` is a quiet compare with predicate 0–7 (`EQ`, `NEU`, `LT`,
+    `LE`, `GT`, `GE`, `UNORD`, `ORD`). `VCVT` has source type in VEXT and
+    destination type + group in its imm8 control; source/destination lane
+    count ratio selects one group of lanes, and unused destination lanes are
+    zero. No scalar FPU exists.
+46. Direct constant VOPs `60H`–`68H` are `VPI`, `VHALFPI`, `VQUARTERPI`,
+    `V2PI`, `VLN2`, `VLOG2E`, `VLOG10E`, `VSQRT2`, `VE`, loading the exact
+    corrected bits documented in Volume 3 for fp32/fp64. They do not access
+    memory and do not set flags.
+47. `CMS.SIMD_EN` is bit 12, K-only, reset 0. When 0, every actual SIMD state
+    access, including reads, raises `#VC` at vector 6. This includes all
+    vector operations, vector loads/stores, all mask operations, and
+    `LDCR`/`STCR` access to `VFP_CSR`/`VMASK`. A false predicate is NOP and
+    suppresses `#VC`; invalid encoding raises `#UD` first. `#VC` is
+    hardware-only; software `INT 6` raises `#GP`. A #VC handler must set
+    `SIMD_EN=1` before any SIMD/mask/VFP_CSR access. #VC saves no vector,
+    mask, or FP control state and does not change `SIMD_EN`.
+48. Lazy save is OS-managed; the processor has no vector dirty/owner state.
+    The OS must save the previous owner's complete vector, mask, and VFP_CSR
+    state before loading another task's state. `CMS` writes invalidate the
+    entire TLB only when `PE` changes; any `PT_BASE` write invalidates it.
+    No CMS write with unchanged PE, including `SIMD_EN` toggles, flushes it.
+49. Reset: `SIMD_EN=0`, `v0`–`v31` zero, all masks zero, `VFP_CSR` RND=RN
+    and flags zero. `SIMD_EN` is not automatically changed by trap or `IRET`.
+    Kernel code is not exempt: a kernel SIMD access while disabled also
+    raises `#VC`.
+50. No PDF may be rebuilt after v1.0.0 without an explicit maintainer request.
+    The four v1.0.0 PDFs are the current release artifacts.
 
 ## Removed/excluded forms
 
@@ -298,68 +399,74 @@ copied into a finalized volume.
 35. Removed legacy families remain absent: CLC STC CMC CLD STD PUSHAD POPAD
     PUSHFD POPFD LEAVE CDQ RCL RCR LOOP LOOPE LOOPNE JECXZ XCHG CMOVcc Jcc
     SETcc MOVS STOS LODS SCAS CMPS; no repeat/string state; AF/DF gone.
-36. Volume 2 excludes floating-point execution, SIMD, I/O-space, cache
-    control, debug beyond the defined CPL3 facilities, virtualization,
-    priority interrupt controller, ASID/PCID, SMP per-core bases, and OS policy.
-    `#FP` is reserved only.
+36. Volume 2 defines the base privileged environment; Volume 3 separately
+    defines SIMD and overrides the shared CMS, control-register, vector, and
+    TLB rules as integrated there. I/O-space, cache control, debug beyond the
+    defined CPL3 facilities, virtualization, a priority interrupt controller,
+    ASID/PCID, SMP per-core bases, and OS policy remain outside. Scalar FPU
+    operations are absent; SIMD FP is flags-only and `#FP` stays reserved.
 
 ## Decision control
 
-Ask before changing family counts, opcodes, EFLAGS layout/vector numbering,
-operand tag/address rules, EIP-relative rules, any CR index/bit, debug
-event/step/breakpoint semantics, gate rules, trap state, GIE/SAVED_GIE,
-MMU formats, timer behavior, or reintroducing removed features. Editorial
-fixes that do not change normative behavior may proceed; record answers to
-real ambiguities before writing around them.
+Ask before changing family/VOP counts, opcodes, EFLAGS layout/vector
+numbering, operand tag/address rules, EIP-relative rules, any CR index/bit,
+SIMD_EN/#VC semantics, vector type/lane layout, vector memory alignment,
+mask semantics, VFP_CSR behavior, debug event/step/breakpoint semantics, gate
+rules, trap state, GIE/SAVED_GIE, MMU formats, timer behavior, or
+reintroducing removed features. Editorial fixes that do not change normative
+behavior may proceed; record answers to real ambiguities before writing
+around them.
 
 ## Source of truth and synchronization
 
-- Markdown is normative. The current v1.0.0 Volume 1 and Volume 2 PDFs are
-  uncommitted final-review artifacts; the Appendix is Markdown-only and has not
-  yet received the v1.0.0 editorial cleanup. v0.5.0 remains the last committed
-  release. After review, do not rebuild PDFs until an explicit release request.
+- Markdown is normative. The v1.0.0 PDFs for Volume 1, Volume 2, Volume 3,
+  and the Appendix are final and must not be rebuilt until a new release is
+  requested.
 - Volume 1 sources are root docs `01`–`05d`; Volume 2 is `docs/volume2/`;
-  appendices are root `docs/appendix-a`..`appendix-e`.
+  Volume 3 is `docs/volume3/`; appendices are root `docs/appendix-a`..
+  `appendix-e`.
 - Instruction entries use `## MNEM — Name`, `Opcode | Instruction |
   Description`, then Operation, Description, Flags Affected, Exceptions,
   optional Notes. No RX/R3 tables. Volume 2 file order is:
   `01-privileged-programming-model.md`, `02-traps-and-interrupts.md`,
   `03-memory-management.md`, `04-core-timer.md`, `05-debug-support.md`,
   `06-system-instruction-reference.md`, `07-os-entry-and-initialization.md`.
+- Volume 3 file order is a programming-model/encoding/memory/integer/FP/
+  privilege/reference progression. Its instruction reference is a grouped
+  VOP table, with complete type/operand/exception rules in the same volume;
+  the Volume 1 internal entry template is not repeated for every vector VOP.
 - Update every affected reference, appendix, example, README/CLAUDE statement
   together. Check links and stale versions/counts.
-- No toolchain/intermediates in repo. `.gitignore` still unignores only the
-  two committed v0.5.0 release PDFs; the v1.0.0 review PDFs are intentionally
-  untracked until approval.
+- No toolchain/intermediates in repo. `.gitignore` contains exceptions for
+  the four v1.0.0 release PDF names.
 
 ## Verification checklist
 
 1. Volume 1: 47 base families/48 base schemas 00–2F; EIP-relative
    `dispMode=11` optional index and absolute mode10 unchanged; base vectors
    0–5 with #DB; flags mask1F bits0–4; no AF/DF or old forms; links/anchors.
-2. Volume 2: CR map incl debug 28–38; access classes; CMS bit11 DBG_EN;
-   CPL3-only debug, gating, single-step timing/no auto clear, R/W/X mask
-   mapping, DBG_STATUS overwrite/RO, BP/INT5 unaffected by DBG_EN, gates,
-   MMU/timer unchanged; final-volume text is current-state only.
-3. Appendix Markdown: map 55 defined/185 reserved/16 prefix =256 incl BP E0;
-   address descriptor and #DB; debug tables; A–E all updated; no Appendix PDF.
-4. Final-review PDFs: the two v1.0.0 files exist; minimal header-plus-copyright
-   covers, author/copyright PhiLia093, revision 1.0.0, separate contents/page
-   numbering; metadata; bookmarks; internal links; dense tables. Old v0.5.0
-   PDFs remain tracked only until an approved release cleanup.
-5. Run Markdown checks (tables, fences, links/anchors, markers, English,
-   trailing whitespace), `git diff --check`, exact staged file review.
-6. Keep old tags intact. Do not commit or push the current v1.0.0 review unless
-   the maintainer explicitly approves; after approval update release metadata
-   and tag v1.0.0.
+2. Volume 2: CR map incl debug 28–38 and vector 39–41; access classes; CMS
+   bit11 DBG_EN and bit12 SIMD_EN; CPL3-only debug; gates/MMU/timer; TLB
+   only on PE change/PT_BASE write; INT6 #GP; final-volume current-state text.
+3. Volume 3: 32×512-bit v; full width only; types 1–10; C0/VOP/VEXT with 59
+   VOPs; max12 bytes; vector tags/masks; 64B-aligned page-contained memory;
+   integer div/#DE and FP flags/#FP reservation; all 9 constant bit patterns;
+   SIMD_EN/#VC and lazy-save; links/anchors and tables.
+4. Appendix PDF and Markdown: 55 scalar schemas + C0 vector escape + 59 VOPs;
+   184 reserved primary bytes +16 prefixes =256; updated CR/CMS/vector/#VC/TLB
+   tables; v1.0.0 final edition.
+5. PDFs: all four v1.0.0 files exist, with minimal covers, correct
+   author/copyright, revision 1.0.0, bookmarks, internal links, and font/layout
+   checks. Do not rebuild until an explicit new release request.
+6. Run Markdown checks (tables, fences, links/anchors, markers, English,
+   trailing whitespace), `git diff --check`, exact file review. The maintainer
+   authorized the v1.0.0 commit and push.
 
 ## Git and remote
 
 Use MSYS Git on this workstation if needed. Never force-push/rewrite history.
-The current v1.0.0 final-volume review is explicitly **do not commit, do not
-push**. When the maintainer approves a release, stage only the intended files,
-replace the old release PDFs, update README/.gitignore and release metadata,
-and push a normal fast-forward main plus the new version tag.
+The v1.0.0 release, including all four PDFs, is committed and pushed. Do not
+rewrite history.
 
 ## License
 
@@ -370,19 +477,18 @@ background material is not project content.
 
 ## Current publication
 
-- **Last committed release:** v0.5.0, December 2026 (Volume 1 and Volume 2
-  PDFs; Appendix Markdown-only).
-- **Uncommitted review state:** Volume 1 and Volume 2 are edited as revision
-  1.0.0 final volumes, with minimal covers, author/copyright `PhiLia093`,
-  current-state-only prose, and new PDFs
-  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf` and
-  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`. Do not commit or push
-  until the maintainer approves.
-- Architecture counts remain: Volume 1 has 47 base families and 48 base
-  schemas at `00H`–`2FH`; Volume 2 adds five system families plus `BP`, giving
-  53 families and 55 schemas at `00H`–`35H` and `E0H`; 185 reserved primary
-  bytes and 16 predicate prefixes. EFLAGS bits0–4/mask1F; vectors0–5 (`#DB`=5).
-- Appendix remains Markdown-only and has not yet received the v1.0.0 editorial
-  cleanup. README and `.gitignore` still describe the committed v0.5.0 release.
-- Prior releases: v0.1.0/v0.2.0 have their own PDFs, v0.3.0 is Markdown-only,
-  v0.4.0 carried three PDFs.
+- **Current release:** v1.0.0, December 2026. It publishes four PDFs: Volume 1,
+  Volume 2, Volume 3, and the Appendix, all revision 1.0.0.
+- **Contents:** Volume 2 includes the SIMD control-register, `SIMD_EN`, `#VC`,
+  TLB, and OS-flow integration. Volume 3 defines the complete SIMD extension.
+  The Appendix includes the SIMD reference tables. README, CLAUDE, and all
+  affected Markdown are synchronized.
+- **State:** 32×512-bit vector registers; four 64-bit masks; VFP_CSR at 39H;
+  SIMD_EN=CMS bit12; vectors 0–6 with #VC=6; 59 vector VOPs under C0H.
+  Volume 1 remains 47 base families / 48 base schemas; Volume 2 contributes
+  53 scalar families / 55 scalar schemas including BP.
+- **Appendix:** revision 1.0.0, published as
+  `NeoCISC32-v1.0.0-Appendix.pdf`.
+- **Prior releases:** v0.1.0/v0.2.0 have their own PDFs, v0.3.0 is
+  Markdown-only, v0.4.0 carried three PDFs, v0.5.0 carried Volume 1 and
+  Volume 2 only.

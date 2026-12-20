@@ -11,8 +11,9 @@ The root physical base is `PT_BASE` at control-register index `27H`. `PT_BASE`
 bits 31:12 are the 4 KB-aligned root-table physical base; bits 11:0 are
 reserved, read zero, and ignore writes.
 
-Any `STCR` to `CMS` (including a write that leaves `PE` unchanged) or to
-`PT_BASE` invalidates the entire TLB.
+Any `STCR` to `PT_BASE`, or a write to `CMS` that changes the value of `PE`,
+invalidates the entire TLB. A write to `CMS` that leaves `PE` unchanged does
+not invalidate the TLB.
 
 ## Two-level translation
 
@@ -119,7 +120,7 @@ the second form is `imm32` or `reg32`; other tag classes raise `#UD`.
 The following events invalidate the entire TLB automatically:
 
 - writing `PT_BASE`;
-- any `STCR` to `CMS` (including one that leaves `PE` unchanged);
+- a write to `CMS` that changes `PE` from its prior value;
 - a successful `TLBINV` with no operand.
 
 Context switches change `PT_BASE` and therefore invalidate all translations.

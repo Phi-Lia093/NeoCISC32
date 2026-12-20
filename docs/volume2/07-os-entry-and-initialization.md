@@ -61,8 +61,8 @@ restore EFLAGS or `rSP`.
 
 A kernel should initialize in this order:
 
-1. **Gates for synchronous exceptions.** Configure `INT_HANDLER(0..5)` and
-   `INT_ATTR(0..5)` with `ENABLE=1`, suitable `TARGET_CPL`, and `DPL` as
+1. **Gates for synchronous exceptions.** Configure `INT_HANDLER(0..6)` and
+   `INT_ATTR(0..6)` with `ENABLE=1`, suitable `TARGET_CPL`, and `DPL` as
    desired. A missing gate for a synchronous exception causes fatal stop.
 2. **Kernel entry scratch and stacks.** Initialize the kernel mappings and
    the memory variables referenced by the entry stub. These are OS data, not
@@ -75,12 +75,15 @@ A kernel should initialize in this order:
 5. **Timer.** Program `TIMER_COUNT`, `TIMER_COMPARE`, and
    `TIMER_CTRL_STATUS`; make sure `VECTOR` is 16–255 before setting
    `IRQ_ENABLE`.
-6. **Debug support (optional).** Leave `CMS.DBG_EN=0` until a CPL 0 debug
+6. **SIMD (optional).** Leave `CMS.SIMD_EN=0` until the vector-6 `#VC` gate,
+   vector save areas, and any lazy-save owner tracking are ready. Volume 3
+   defines SIMD initialization, `VFP_CSR`, masks, and `SIMD_EN`.
+7. **Debug support (optional).** Leave `CMS.DBG_EN=0` until a CPL 0 debug
    handler is ready. Configure gate 5 and a handler, then let the kernel set
    `CMS.DBG_EN=1` when user-mode debugging should be available.
-7. **Enable interrupts.** Set `CMS.GIE=1` when the kernel is ready to accept
+8. **Enable interrupts.** Set `CMS.GIE=1` when the kernel is ready to accept
    maskable hardware interrupts.
-8. **Enter user code.** Prepare the user GPRs, EFLAGS, and `rSP`, set
+9. **Enter user code.** Prepare the user GPRs, EFLAGS, and `rSP`, set
    `TRAP_EIP` to the user entry, set `CMS.RET_CPL=3`, set `CMS.SAVED_GIE` to
    the desired user-mode GIE, and execute `IRET`.
 
@@ -182,3 +185,12 @@ software traps using gate 5's `DPL`, `ENABLE`, and `TARGET_CPL` checks. A
 software vector-5 trap writes zero to `DBG_STATUS`. An OS that wants
 per-task debug registers must save/restore them on context switches because
 the debug registers are global to the core.
+
+## SIMD #VC flow
+
+When `CMS.SIMD_EN=0`, a valid SIMD state access raises `#VC` through gate 6
+with `TRAP_EIP` pointing at the attempted instruction. The handler enters
+without any vector, mask, or `VFP_CSR` state having been changed. It must set
+`CMS.SIMD_EN=1` before executing any vector load/store or accessing a vector
+control register. The complete lazy-save sequence and the list of blocked
+SIMD operations are defined in Volume 3.

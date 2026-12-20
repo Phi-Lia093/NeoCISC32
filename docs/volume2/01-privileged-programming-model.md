@@ -4,7 +4,8 @@ Volume 2 defines the privileged programming interface of NeoCISC32. It
 specifies control registers, traps and gates, paging, a core-local timer,
 and CPL 3 debug support. The operand format, EFLAGS layout, and
 architecturally visible registers are those of Volume 1; the shared
-technical appendices are in the separate Appendix.
+technical appendices are in the separate Appendix. Volume 3 extends this
+interface with SIMD state, vector control registers, and `#VC`.
 
 ## Privilege levels
 
@@ -26,8 +27,11 @@ transition to a more privileged level.
   `TARGET_CPL` 1 or 2 and may access supervisor-only (`U=0`) pages.
 - **System configuration and trap control registers are Kernel-only
   (CPL 0).** CPL 1–3 cannot access them except for the read-only CPUID
-  fields. The debug control, breakpoint-address, and status registers are
-  the user-accessible exception defined in [Debug Support](05-debug-support.md#debug-support).
+  fields and the user-accessible control registers described below. The
+  debug control, breakpoint-address, and status registers are the
+  user-accessible exception defined in [Debug Support](05-debug-support.md#debug-support).
+  `VFP_CSR` and the vector mask registers are user-accessible when
+  `CMS.SIMD_EN=1`; Volume 3 defines their access and `#VC` behavior.
 - Hardware debug mechanisms (single-step and hardware breakpoints) are
   active only at CPL 3. CPL 0–2 never generate a debug event from them.
 - Some system instructions are themselves allowed at any CPL but consult gate
@@ -59,8 +63,8 @@ the general registers; the operating system saves and restores them.
 
 The control-register file is an implicit array of 32-bit registers, separate
 from the general registers, EFLAGS, and memory. A control-register index is
-a full 32-bit value. Only the indices listed in this chapter are assigned;
-all other indices are reserved.
+a full 32-bit value. The indices listed in this chapter and in Volume 3 are
+assigned; all other indices are reserved.
 
 Control registers are accessed with `LDCR` and `STCR`. The control-register
 index and data operands use the uniform operand tag format, but their legal
@@ -98,6 +102,7 @@ Access rules:
 | Operand tag not permitted for the position | `#UD` |
 | Index is not an assigned control register | `#UD` |
 | Assigned register, CPL below its required privilege | `#GP` |
+| Actual access to `VFP_CSR` or a vector mask register while `SIMD_EN=0` | `#VC` |
 | Writing a read-only register or a read-only whole register | `#GP` |
 | Reserved bits inside a writable register | read zero; writes ignored unless stated otherwise |
 
@@ -123,6 +128,8 @@ are suppressed.
 | `00000028H` | `DBG_CTRL` | R/W: all CPL | Debug control and breakpoint enable mask |
 | `00000029H`–`00000037H` | `DBG_ADDR0`–`DBG_ADDR14` | R/W: all CPL | Hardware breakpoint virtual addresses |
 | `00000038H` | `DBG_STATUS` | R: all CPL | Debug-event status for the most recent `#DB` |
+| `00000039H` | `VFP_CSR` | R/W: all CPL when SIMD enabled | Vector floating-point control and status |
+| `0000003AH`–`00000041H` | `VMASK0_LO`–`VMASK3_HI` | R/W: all CPL when SIMD enabled | Four 64-bit vector mask registers |
 | `00010000H + 2v` | `INT_HANDLER(v)` | R/W: K only | Handler EIP for vector `v` |
 | `00010000H + 2v + 1` | `INT_ATTR(v)` | R/W: K only | Attribute word for vector `v` |
 | Other values | reserved | — | `#UD` on access |
@@ -148,19 +155,28 @@ is not normatively defined by this manual. A write to any CPUID field raises
 | 9:6 | Reserved | — | Read zero; writes ignored |
 | 10 | `SAVED_GIE` | RW | Old GIE saved by trap entry |
 | 11 | `DBG_EN` | RW: K only | Debug master enable for CPL 3 single-step and hardware breakpoints |
-| 31:12 | Reserved | — | Read zero; writes ignored |
+| 12 | `SIMD_EN` | RW: K only | SIMD master enable; zero selects the `#VC` behavior in Volume 3 |
+| 31:13 | Reserved | — | Read zero; writes ignored |
 
 `RET_CPL` and `SAVED_GIE` are loaded by hardware on every trap entry and
 restored by `IRET`. Kernel software may read or write them to construct or
-alter a saved context. Writing `CPL` has no effect; it is read-only. Writing
-`CMS` through `STCR` (even if the PE bit is left unchanged) or writing
-`PT_BASE` causes a full TLB invalidation.
+alter a saved context. Writing `CPL` has no effect; it is read-only. A write
+to `CMS` invalidates all TLB entries only when the value of `PE` changes.
+Writes that leave `PE` unchanged, including writes to `SIMD_EN` or
+`DBG_EN`, do not invalidate the TLB. Any write to `PT_BASE` causes a full TLB
+invalidation.
 
 `DBG_EN` is writable only by the kernel. When it is zero, CPL 3 single-step
 and hardware breakpoints are disabled, but the user-accessible debug
 registers remain readable/writable and retain their values. `BP` and software
 `INT 5` are not disabled by `DBG_EN`; they remain ordinary gate-governed
 software traps. See [Debug Support](05-debug-support.md#debug-support).
+
+`SIMD_EN` is writable only by the kernel. When it is zero, every valid SIMD
+state access raises `#VC` (vector 6), including `LDCR`/`STCR` access to
+`VFP_CSR` and the vector mask registers. Volume 3 defines the complete
+disabled-SIMD behavior and the lazy-save protocol. `SIMD_EN` is not changed
+automatically by traps or `IRET`.
 
 The global maskable-interrupt control is `GIE`; per-vector control is the
 gate `ENABLE` bit defined in
@@ -200,9 +216,11 @@ For `#PF`, the error bits are:
 | 11 | X | 1 = instruction-fetch access; 0 = data access |
 | 12 | RSVD | 1 = reserved-bit, invalid-format, or large-page-alignment violation |
 
-Bits 31:13 are zero. Other exceptions and all interrupts report error code
-zero. `TRAP_CAUSE` is overwritten by every delivered trap; a handler that
-needs to survive a nested trap must save it first.
+Bits 31:13 are zero for `#PF`. All interrupts and exceptions other than the
+defined error-code forms report error code zero. A vector integer division
+`#DE` may use the high 24 bits as defined in Volume 3. `TRAP_CAUSE` is
+overwritten by every delivered trap; a handler that needs to survive a
+nested trap must save it first.
 
 ### `PF_ADDR` (23H)
 
@@ -224,8 +242,9 @@ instruction address.
 `PT_BASE` (27H) contains the physical base address of the first-level page
 table in bits 31:12. Bits 11:0 are reserved, read zero, and ignore writes.
 The root and every lower-level table are 4 KB aligned. Any `STCR` to
-`PT_BASE` or to `CMS` (including one that leaves `PE` unchanged) invalidates
-the entire TLB. Paging details are in
+`PT_BASE`, or a write to `CMS` that changes the value of `PE`, invalidates
+the entire TLB. A write to `CMS` that leaves `PE` unchanged does not
+invalidate the TLB. Paging details are in
 [Memory Management](03-memory-management.md#memory-management).
 
 ## Vector gates
@@ -256,11 +275,13 @@ At architectural reset, the current CPL is 0 and the following initial
 values apply:
 
 - `CMS.GIE = 0`, `CMS.PE = 0`, `CMS.SAVED_GIE = 0`, `CMS.RET_CPL = 0`,
-  `CMS.DBG_EN = 0`;
+  `CMS.DBG_EN = 0`, `CMS.SIMD_EN = 0`;
 - all CPUID fields are zero;
 - `TRAP_EIP`, `TRAP_CAUSE`, `PF_ADDR`, and `PT_BASE` are zero;
 - `DBG_CTRL`, `DBG_ADDR0`–`DBG_ADDR14`, and `DBG_STATUS` are zero;
 - timer count, compare, control, and pending state are zero;
+- `v0`–`v31`, `VMASK0`–`VMASK3`, and the `VFP_CSR` flags are zero;
+- `VFP_CSR.RND` selects round-to-nearest-even;
 - all vector gates are disabled (`ENABLE = 0`).
 
 Before enabling GIE or executing a user task, Kernel software must configure

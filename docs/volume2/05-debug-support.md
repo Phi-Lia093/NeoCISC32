@@ -23,6 +23,14 @@ set it, and the processor never sets or clears it implicitly.
   debug scope; a debug handler at CPL 3 is itself subject to enabled debug
   mechanisms.
 
+SIMD instructions are single instructions for single-step and execute
+breakpoints, and their vector memory accesses participate in data breakpoints
+as ordinary data accesses. Vector registers and masks have no direct debug
+read path. When `CMS.SIMD_EN=0`, any path that reaches a valid SIMD state
+access raises `#VC` without exposing vector state; decoding of an invalid
+vector encoding still raises `#UD`. Volume 3 defines the SIMD disabled state
+and lazy-save protocol.
+
 The debug registers are global to the processor core, not automatically
 per-task. An operating system that wants per-task debug state must save and
 restore the debug registers during context switches.

@@ -1,8 +1,8 @@
 # Appendix D — Worked Encodings and Glossary {#appendix-d}
 
 This appendix gives byte-level examples, semantic test vectors, and a
-compact glossary for revision 0.5.0. The examples are consequences of the
-uniform operand tags and the source-first instruction forms.
+compact glossary for the current architecture. The examples are consequences
+of the uniform operand tags and the source-first instruction forms.
 
 ## Predicate-prefix examples
 
@@ -257,12 +257,14 @@ or hardware interrupt. Hardware saves only `TRAP_EIP`, `RET_CPL`, and old
 `GIE` (`SAVED_GIE`), records cause/error, and does not write a stack frame.
 
 **Vector.** The eight-bit number 0–255 selecting a gate. Synchronous
-exceptions use 0–5; hardware interrupt sources use 16–255; software `INT`
-may use any vector with an eligible gate.
+exceptions use 0–6 (`#VC`=6); hardware interrupt sources use 16–255; software
+`INT` may use any vector with an eligible gate except vector 6, which raises
+`#GP`.
 
 ## Conformance surface
 
-An implementation of revision 0.5.0 conforms to this volume only if it:
+An implementation of the current architecture conforms to this volume only if
+it:
 
 1. implements every defined opcode schema in the primary map, including
    `BP`, every condition code in the predicate prefix, and every defined
@@ -279,8 +281,8 @@ An implementation of revision 0.5.0 conforms to this volume only if it:
    aliasing cases;
 6. allows at most two explicit memory operand slots, defines the permitted
    two-memory operations, and rejects a third slot with `#UD`;
-7. raises `#UD`, `#DE`, `#GP`, `#PF`, and `#DB` with the precision and
-   priority of [Appendix C](appendix-c-exception-model.md#appendix-c);
+7. raises `#UD`, `#DE`, `#GP`, `#PF`, `#DB`, and the hardware-only `#VC`
+   with the precision and priority of [Appendix C](appendix-c-exception-model.md#appendix-c);
 8. provides locked naturally aligned memory `CMPXCHG` and the sequentially
    consistent memory model of Appendix C;
 9. exposes no string, repeat, segment, real-mode, virtual-8086, decimal,
@@ -293,6 +295,11 @@ An implementation of revision 0.5.0 conforms to this volume only if it:
 11. when debug support is claimed, conforms to the CPL 3-only debug rules,
     `CMS.DBG_EN` gating, debug register/status behavior, `DBG_STATUS`
     causes, the `#DB`/`BP` vector-5 rules, and the single-step/breakpoint
-    event priority of Volume 2.
+    event priority of Volume 2;
+12. when the SIMD extension is claimed, conforms to Volume 3: all 32
+    512-bit vector registers, the four 64-bit masks, `VFP_CSR`, the 59
+    vector VOPs, 64-byte-aligned page-contained vector memory, integer
+    division `#DE`, IEEE floating-point flags without traps, and the
+    `CMS.SIMD_EN`/`#VC` lazy-save behavior.
 
 Cycle timing and internal structures are outside this conformance surface.

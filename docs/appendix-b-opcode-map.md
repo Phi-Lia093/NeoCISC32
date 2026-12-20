@@ -1,9 +1,11 @@
 # Appendix B — Opcode Map {#appendix-b}
 
 Every instruction begins with an optional predicate prefix followed by one
-primary opcode byte. This appendix gives the complete 256-byte allocation,
-the uniform operand tag layout, and the address descriptor. An em dash (`—`)
-denotes a reserved primary opcode: using it as an opcode raises `#UD`.
+primary opcode byte. `C0H` is the vector escape: it is followed by a VOP byte
+and a VEXT byte as defined in Volume 3. This appendix gives the complete
+256-byte allocation, the uniform operand tag layout, and the address
+descriptor. An em dash (`—`) denotes a reserved primary opcode: using it as
+an opcode raises `#UD`.
 
 ## Primary opcode map
 
@@ -25,7 +27,7 @@ is the high hexadecimal digit, so row `20`, column `2` is opcode `22H`.
 | `90` | — | — | — | — | — | — | — | — |
 | `A0` | — | — | — | — | — | — | — | — |
 | `B0` | — | — | — | — | — | — | — | — |
-| `C0` | — | — | — | — | — | — | — | — |
+| `C0` | VEC | — | — | — | — | — | — | — |
 | `D0` | — | — | — | — | — | — | — | — |
 | `E0` | BP | — | — | — | — | — | — | — |
 | `F0` | PRED | PRED | PRED | PRED | PRED | PRED | PRED | PRED |
@@ -49,19 +51,19 @@ is the high hexadecimal digit, so row `20`, column `2` is opcode `22H`.
 | `E0` | — | — | — | — | — | — | — | — |
 | `F0` | PRED | PRED | PRED | PRED | PRED | PRED | PRED | PRED |
 
-There are **55 defined opcode schemas** over **53 families**: the 47 base
+There are **55 defined scalar opcode schemas** over **53 families**: the 47 base
 families plus the separate `RET imm32` schema give 48 schemas at `00H`–`2FH`.
 Volume 2 adds five system families and six schemas at `30H`–`35H` (`LDCR`,
 `STCR`, `INT`, `IRET`, `TLBINV` all, and `TLBINV va`) and the `BP` family at
-`E0H`. There are **185 reserved non-prefix primary opcodes** (`36H`–`DFH`
-and `E1H`–`EFH`) and **16 predicate-prefix bytes** (`F0H`–`FFH`), accounting
-for all 256 byte values. `SAL` is an alias for `SHL` and has no separate
-opcode.
+`E0H`. `C0H` is the vector escape and introduces the 59 vector operations
+defined in Volume 3. There are **184 reserved non-prefix primary opcodes**
+(`36H`–`BFH`, `C1H`–`DFH`, and `E1H`–`EFH`) and **16 predicate-prefix
+bytes** (`F0H`–`FFH`), accounting for all 256 byte values. `SAL` is an alias
+for `SHL` and has no separate opcode.
 
 The base map is alphabetical by family: `ADC` is `00H`, `ADD` is `01H`, and
 so on; the last base family `XOR` is `2EH`. The system schemas occupy
-`30H`–`35H`, and `BP` is at `E0H`. No revision 0.2.0 opcode value or
-direction convention is retained.
+`30H`–`35H`, `BP` is at `E0H`, and the vector escape is at `C0H`.
 
 ## Predicate prefixes
 
@@ -100,12 +102,19 @@ SIB, R3, or direction fields.
 | `mem32` | `011` | `60H` | Low five bits MUST be zero; address descriptor + displacement |
 | `imm8` | `100` | `80H` | Low five bits MUST be zero; one immediate byte follows |
 | `imm32` | `101` | `A0H` | Low five bits MUST be zero; four immediate bytes follow |
-| `special` | `110` | `C0`–`DF` | Low five bits: `0=EFLAGS`, `1=REL32`, `2=EA`; others reserved |
+| `special` | `110` | `C0`–`DF` | Scalar domain: low five bits `0=EFLAGS`, `1=REL32`, `2=EA`. Vector domain: `3=VMASK0`, `4=VMASK1`, `5=VMASK2`, `6=VMASK3`; others reserved |
 | reserved | `111` | `E0`–`FF` | `#UD` |
 
 `REL32` is followed by four signed displacement bytes. `EA` is followed by
 a 16-bit address descriptor and optional displacement and computes an
-effective address without accessing memory. `EFLAGS` has no payload.
+effective address without accessing memory. `EFLAGS` has no payload. The
+four `VMASK` special operands are mask-register selectors used only in the
+vector instruction domain.
+
+In a vector instruction, `reg32`-shaped tags name `v0`–`v31`, and the
+`mem32` tag names a 64-byte vector memory block. Address descriptors still
+use GPRs for base and index. `reg8` and `mem8` are invalid in vector
+instructions. Volume 3 defines the vector tag interpretation and validation.
 
 ## Address descriptor summary
 
@@ -163,6 +172,7 @@ five-bit register code.
 | Software interrupt | `INT` | One readable source | Low 8 bits are vector 0–255; gate DPL/TargetCPL/Enable rules |
 | Interrupt return | `IRET` | Zero | No stack pop; uses `TRAP_EIP`, `CMS.RET_CPL`, `CMS.SAVED_GIE`; cannot raise privilege |
 | TLB invalidation | `TLBINV` / `TLBINV va` | Zero / one `va` | Opcodes `34H`/`35H`; `va` only `imm32`/`reg32`; Kernel only |
+| Vector instruction domain | 59 VOPs in Volume 3 | `C0H` escape + VOP + VEXT + operand tags | `reg32` tags name vector registers; `mem32` names a 64-byte block; special `C3H`–`C6H` name masks |
 
 **Width exception:** byte register/memory data operands on dword-only schemas
 raise `#UD`. `imm8` is a sign-extended short dword scalar when a dword
