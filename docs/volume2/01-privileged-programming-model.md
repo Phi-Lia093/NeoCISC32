@@ -1,11 +1,10 @@
 # Privileged Programming Model
 
-Volume 2 defines the privileged programming interface of NeoCISC32 revision
-0.5.0. It extends the base integer architecture of Volume 1 with control
-registers, traps and gates, paging, a core-local timer, and CPL 3 debug
-support. The operand format, EFLAGS layout, and architecturally visible
-registers are those of Volume 1; the shared technical appendices are in the
-separate Appendix.
+Volume 2 defines the privileged programming interface of NeoCISC32. It
+specifies control registers, traps and gates, paging, a core-local timer,
+and CPL 3 debug support. The operand format, EFLAGS layout, and
+architecturally visible registers are those of Volume 1; the shared
+technical appendices are in the separate Appendix.
 
 ## Privilege levels
 
@@ -129,13 +128,12 @@ are suppressed.
 | Other values | reserved | — | `#UD` on access |
 
 `v` ranges from 0 through 255. The 512 vector-gate registers occupy
-`00010000H`–`000101FFH`. They replace a memory interrupt table and the
-former per-vector enable bitmap.
+`00010000H`–`000101FFH`.
 
-`CPUID0`–`CPUID31` are all zero in revision 0.5.0. Their fields are reserved
-for later identification and feature reporting; software MUST NOT infer a
-feature that is not normatively defined by this manual. A write to any
-CPUID field raises `#GP`.
+`CPUID0`–`CPUID31` are read-only zero fields. They are reserved for
+identification and feature reporting; software MUST NOT infer a feature that
+is not normatively defined by this manual. A write to any CPUID field raises
+`#GP`.
 
 ## Current machine status
 
@@ -164,8 +162,8 @@ registers remain readable/writable and retain their values. `BP` and software
 `INT 5` are not disabled by `DBG_EN`; they remain ordinary gate-governed
 software traps. See [Debug Support](05-debug-support.md#debug-support).
 
-There is no interrupt-priority-level field. The global maskable-interrupt
-control is `GIE`; per-vector control is the gate `ENABLE` bit defined in
+The global maskable-interrupt control is `GIE`; per-vector control is the
+gate `ENABLE` bit defined in
 [Traps and Interrupts](02-traps-and-interrupts.md#traps-and-interrupts).
 
 ## Trap-cause registers
@@ -248,8 +246,8 @@ INT_ATTR(v)    = 00010000H + 2v + 1
 | 4:3 | `TARGET_CPL` | Privilege level of the handler after entry |
 | 31:5 | Reserved | Read zero; writes ignored |
 
-The gate attribute replaces a separate vector-enable bitmap. A disabled gate
-cannot deliver a software `INT` or a hardware interrupt. Details of the
+Each gate has its own `ENABLE` attribute. A disabled gate cannot deliver a
+software `INT` or a hardware interrupt. Details of the
 checks are in [Traps and Interrupts](02-traps-and-interrupts.md#traps-and-interrupts).
 
 ## Reset state

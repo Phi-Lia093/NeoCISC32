@@ -4,15 +4,14 @@ This chapter is the alphabetical dictionary of the 47 base integer
 instruction families. Each entry follows the sequence described in
 [How to Read the Instruction Reference](03-instruction-encoding.md#how-to-read-the-instruction-reference).
 
-There are no `Jcc`, `SETcc`, or `CMOVcc` entries. Conditional execution is
-provided by the optional predicate prefix defined in
+Conditional execution is provided by the optional predicate prefix defined in
 [Predicate Prefix](03-instruction-encoding.md#predicate-prefix):
 `PRED cc instruction` means that the prefix byte `F0H + cc` precedes the
 listed instruction.
 
 All explicit operands use the uniform operand tags of
 [Instruction Encoding](03-instruction-encoding.md#instruction-encoding).
-There are no RX, ModR/M, SIB, or R3 bytes. The operand order is source-first:
+The operand order is source-first:
 
 ```text
 OP src1,src2,dst

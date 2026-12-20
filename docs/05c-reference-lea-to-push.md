@@ -22,8 +22,7 @@ Computes the effective address of the address expression and writes that
 combination in [Instruction Encoding](03-instruction-encoding.md#instruction-encoding)
 is accepted, including base-only, index-only, no-base/disp32, and all 32
 registers as base or index. `LEA` does not read memory at the computed
-address and its `EA` source does not count as a memory operand slot. The old
-RX/ModR/M `LEA r32,m` encoding is removed.
+address and its `EA` source does not count as a memory operand slot.
 
 **Flags Affected**
 
@@ -76,8 +75,7 @@ copies the defined flags, zero-extended to 32 bits, into a dword register or
 memory. `MOV src,EFLAGS` loads only defined flag bits from a dword register,
 memory, or immediate and ignores reserved bits. No `MOV` form computes
 arithmetic flags; only a destination that is explicitly `EFLAGS` is changed
-by a load. The old destination-first `MOV dst,src` and RX/ModR/M encodings
-are removed.
+by a load.
 
 **Flags Affected**
 
@@ -110,7 +108,6 @@ DST ← SignExtend8(SRC);
 
 Reads a byte source, copies its bit 7 into bits 31:8, and writes the dword
 result to the destination. The implicit immediate source is an 8-bit value.
-The old RX/ModR/M and destination-first form are removed.
 
 **Flags Affected**
 
@@ -139,7 +136,7 @@ DST ← ZeroExtend8(SRC);
 **Description**
 
 Reads a byte source, writes it into bits 7:0 of the destination, and clears
-bits 31:8. The old RX/ModR/M and destination-first form are removed.
+bits 31:8.
 
 **Flags Affected**
 
@@ -158,7 +155,7 @@ than two memory operands. `#PF` if a required memory access fails.
 
 `MUL` is dword-only and non-destructive. Both sources are readable dword
 values and `dst` is `reg32` or `mem32`. `imm8` is sign-extended as a short
-dword immediate; `imm32` is allowed. The old two-operand form is removed.
+dword immediate; `imm32` is allowed.
 
 **Operation**
 
@@ -175,8 +172,8 @@ PF ← EvenParity(LowByte(DST));  ZF ← (DST = 0);  SF ← DST[31];
 
 Multiplies the two unsigned dword sources and writes the low 32 bits of the
 64-bit product. `CF` and `OF` report whether the full product fits in the
-low dword. `MULH` returns the high dword. There is no implicit accumulator
-or high-half register. `MUL r5,r6,r5` is explicit in-place form.
+low dword. `MULH` returns the high dword. `MUL r5,r6,r5` is explicit
+in-place form.
 
 **Flags Affected**
 
@@ -214,7 +211,7 @@ PF ← EvenParity(LowByte(DST));  ZF ← (DST = 0);  SF ← DST[31];
 Forms the unsigned 64-bit product and writes its high dword to `dst`.
 The low half is not returned; save both original operands in other registers
 before `MULH` if the low half is also needed, then use `MUL` on those saved
-operands. There is no implicit accumulator or high-half register.
+operands.
 
 **Flags Affected**
 
@@ -233,8 +230,7 @@ if a required memory access fails.
 | `1C` | `NEG src,dst` | Negate a byte or dword source into dst |
 
 `NEG` is byte-or-dword and non-destructive. The source is readable at the
-selected width; `dst` is a writable register or memory at that width. The
-old single-operand in-place form is removed.
+selected width; `dst` is a writable register or memory at that width.
 
 **Operation**
 
@@ -296,8 +292,7 @@ None for the defined encoding.
 | `1E` | `NOT src,dst` | Complement every bit of a byte or dword source into dst |
 
 `NOT` is byte-or-dword and non-destructive. The source is readable at the
-selected width; `dst` is a writable register or memory at that width. The
-old single-operand in-place form is removed.
+selected width; `dst` is a writable register or memory at that width.
 
 **Operation**
 
@@ -342,8 +337,7 @@ PF ← EvenParity(LowByte(result));
 
 **Description**
 
-Performs a bitwise disjunction. The sources are unchanged. The old
-two-operand forms are removed.
+Performs a bitwise disjunction. The sources are unchanged.
 
 **Flags Affected**
 
@@ -362,8 +356,7 @@ operands. `#PF` if a required memory access fails.
 | `20` | `POP dst` | Pop a dword from the r2 stack into dst |
 
 `POP` is dword-only and has one destination operand, `reg32` or `mem32`.
-`r2/rSP` is implicit. The old RX/ModR/M and separate opcode-group encoding
-are removed.
+`r2/rSP` is implicit.
 
 **Operation**
 
@@ -411,8 +404,7 @@ the stack read or destination write cannot be completed.
 | `21` | `PUSH src` | Push a dword value onto the r2 stack |
 
 `PUSH` is dword-only and has one source operand: `reg32`, `mem32`, `imm32`,
-or a sign-extended `imm8`. `r2/rSP` is implicit. The old RX/ModR/M and
-opcode-varying immediate forms are removed.
+or a sign-extended `imm8`. `r2/rSP` is implicit.
 
 **Operation**
 

@@ -19,12 +19,16 @@ benchmark one.
   tracked tree.
 - Permitted tracked content: English Markdown under `docs/`, `README.md`,
   this `CLAUDE.md`, unmodified CC-BY-SA-4.0 `LICENSE`, `.gitignore`,
-  `.gitattributes`, and the two release PDFs for v0.5.0.
-- For v0.5.0 the maintainer explicitly requested **only** these PDFs:
-  - `NeoCISC32-v0.5.0-Volume1-Basic-Integer-Instructions.pdf`
-  - `NeoCISC32-v0.5.0-Volume2-Privileged-Programming.pdf`
-- The v0.5.0 **Appendix is Markdown-only**. Do not generate or track an
-  Appendix PDF for this release.
+  `.gitattributes`, and release PDFs explicitly approved for a release.
+- The **last committed release** is v0.5.0, whose tracked PDFs were
+  `NeoCISC32-v0.5.0-Volume1-Basic-Integer-Instructions.pdf` and
+  `NeoCISC32-v0.5.0-Volume2-Privileged-Programming.pdf`.
+- The current **v1.0.0 final-volume review** generates
+  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf` and
+  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`. These drafts are
+  intentionally uncommitted and untracked until the maintainer approves them.
+- The **Appendix is Markdown-only**. Do not generate or track an Appendix
+  PDF unless the maintainer explicitly requests one.
 - After this release, development is **Markdown-only** until the maintainer
   explicitly requests the next release PDF build. Do not rebuild PDFs during
   ordinary development. At a requested release, rebuild only the volumes the
@@ -47,28 +51,67 @@ benchmark one.
   links from Volume 2 use paths relative to `docs/volume2/`; from Volume 1 or
   appendices use paths relative to `docs/`.
 
+## Final-volume editorial and cover rules (v1.0.0)
+
+Finalized volumes describe the architecture **as it is**. They MUST NOT contain
+revision histories, changelogs, "Changes in ..." sections, old/new comparisons,
+removed/former/legacy instructions or formats, or previous-version references.
+Do not compare the architecture with i386, the 80386, other architectures, or
+legacy designs, and do not list absent external features for contrast (for
+example, no fixed accumulator, no implicit high-half register, no implicit
+loop counter, or no implicit index register). State the current operands,
+registers, encodings, and rules directly and positively.
+
+This rule targets historical and external-comparison prose, not ordinary
+technical uses of words such as "change" for architectural state transitions or
+"old" for the value before an instruction updates it. Normative statements that
+a current encoding is reserved, illegal, non-atomic, or unavailable remain
+valid when they define present behavior. The internal invariant notes below
+may name legacy constructs for rule enforcement; those notes are never to be
+copied into a finalized volume.
+
+- **Revision string:** finalized volumes use `1.0.0` on the cover, running
+  headers, contents pages, and PDF metadata.
+- **Minimal cover:** the first page contains only the dark title header
+  (`ARCHITECTURE SPECIFICATION · VOLUME N`, `NeoCISC32`, `INSTRUCTION SET
+  ARCHITECTURE MANUAL`, the volume subtitle, and `Volume N · Revision 1.0.0 ·
+  December 2026`) and the bottom copyright footer. Do not include a lede
+  sentence, descriptive feature/tagline line, or a
+  `REVISION / STATUS / LICENSE` grid.
+- **Attribution:** the cover copyright reads `© 2026 PhiLia093`; PDF metadata
+  author is `PhiLia093`. Keep the CC BY-SA 4.0 licence notice and `LICENSE`
+  itself intact unless explicitly instructed otherwise.
+- **Final PDF names:**
+  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf` and
+  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`.
+- Apply the same style if the Appendix or another volume is later finalized.
+- Unless the maintainer explicitly requests a commit, treat v1.0.0 final
+  volume drafts as uncommitted review artifacts. Do not push or commit them.
+
 ## The three source collections
 
-- **Volume 1: Basic Integer Instructions — revision 0.5.0.** Source:
+- **Volume 1: Basic Integer Instructions — revision 1.0.0 (final review).** Source:
   `docs/01-introduction.md`, `02-programming-model.md`,
   `03-instruction-encoding.md`, `04-instruction-set-overview.md`,
   `05-instruction-reference.md`, and `05a`–`05d` reference files.
   It has the 47 base families, 48 base schemas, final EFLAGS layout, EIP-relative
   addressing, and exception vectors 0–5.
-- **Volume 2: Privileged Programming — revision 0.5.0.** Source:
+- **Volume 2: Privileged Programming — revision 1.0.0 (final review).** Source:
   `docs/volume2/01`–`07`:
   privileged programming model, traps/interrupts, MMU, core timer, debug
   support, system instruction reference, and OS initialization/flows.
-- **Appendix — Markdown only in v0.5.0.** Source: `docs/appendix-a` through
+- **Appendix — Markdown only.** Source: `docs/appendix-a` through
   `appendix-e`. A–D are shared flag/opcode/exception/example references; E is
   the compact system-programming reference table. Appendices are not inside
-  Volume 1's PDF and have no v0.5.0 PDF.
+  Volume 1's PDF and have no PDF in this review. The Appendix has not yet
+  received the v1.0.0 editorial cleanup.
 - PDF generation is local tooling only (not tracked). Historical release
   artifacts live in their tags: v0.1.0 and v0.2.0 contain their own PDFs,
   v0.3.0 is Markdown-only, v0.4.0 carried three PDFs (Volume 1, Volume 2,
-  Appendix), and v0.5.0 carries Volume 1 and Volume 2 only.
+  Appendix), and v0.5.0 carried Volume 1 and Volume 2 only. The v1.0.0
+  Volume 1 and Volume 2 final-review drafts are not yet committed.
 
-## Volume 1 invariants (v0.5.0)
+## Volume 1 invariants (v1.0.0)
 
 ### Registers, flags, and vectors
 
@@ -271,9 +314,10 @@ real ambiguities before writing around them.
 
 ## Source of truth and synchronization
 
-- Markdown is normative. For v0.5.0, Volume 1 and Volume 2 PDFs are derived
-  artifacts; the Appendix is Markdown-only. After release do not rebuild PDFs
-  until an explicit next release request.
+- Markdown is normative. The current v1.0.0 Volume 1 and Volume 2 PDFs are
+  uncommitted final-review artifacts; the Appendix is Markdown-only and has not
+  yet received the v1.0.0 editorial cleanup. v0.5.0 remains the last committed
+  release. After review, do not rebuild PDFs until an explicit release request.
 - Volume 1 sources are root docs `01`–`05d`; Volume 2 is `docs/volume2/`;
   appendices are root `docs/appendix-a`..`appendix-e`.
 - Instruction entries use `## MNEM — Name`, `Opcode | Instruction |
@@ -284,8 +328,9 @@ real ambiguities before writing around them.
   `06-system-instruction-reference.md`, `07-os-entry-and-initialization.md`.
 - Update every affected reference, appendix, example, README/CLAUDE statement
   together. Check links and stale versions/counts.
-- No toolchain/intermediates in repo. `.gitignore` excludes development PDFs
-  except the two v0.5.0 release PDFs explicitly unignored.
+- No toolchain/intermediates in repo. `.gitignore` still unignores only the
+  two committed v0.5.0 release PDFs; the v1.0.0 review PDFs are intentionally
+  untracked until approval.
 
 ## Verification checklist
 
@@ -295,36 +340,49 @@ real ambiguities before writing around them.
 2. Volume 2: CR map incl debug 28–38; access classes; CMS bit11 DBG_EN;
    CPL3-only debug, gating, single-step timing/no auto clear, R/W/X mask
    mapping, DBG_STATUS overwrite/RO, BP/INT5 unaffected by DBG_EN, gates,
-   MMU/timer unchanged; references 0.5.0.
+   MMU/timer unchanged; final-volume text is current-state only.
 3. Appendix Markdown: map 55 defined/185 reserved/16 prefix =256 incl BP E0;
    address descriptor and #DB; debug tables; A–E all updated; no Appendix PDF.
-4. PDFs: only Volume1/Volume2 v0.5.0 PDFs exist; separate covers/contents/
-   page numbering; metadata; bookmarks; internal links; dense tables.
+4. Final-review PDFs: the two v1.0.0 files exist; minimal header-plus-copyright
+   covers, author/copyright PhiLia093, revision 1.0.0, separate contents/page
+   numbering; metadata; bookmarks; internal links; dense tables. Old v0.5.0
+   PDFs remain tracked only until an approved release cleanup.
 5. Run Markdown checks (tables, fences, links/anchors, markers, English,
    trailing whitespace), `git diff --check`, exact staged file review.
-6. Keep old tags intact; commit v0.5.0, tag, fast-forward push main/tag.
+6. Keep old tags intact. Do not commit or push the current v1.0.0 review unless
+   the maintainer explicitly approves; after approval update release metadata
+   and tag v1.0.0.
 
 ## Git and remote
 
 Use MSYS Git on this workstation if needed. Never force-push/rewrite history.
-Stage intended files explicitly; remove stale v0.4.0 PDFs from the current tree
-as part of the new release. Include exactly the two v0.5.0 PDFs in the commit.
-Push ordinary fast-forward main plus the v0.5.0 tag.
+The current v1.0.0 final-volume review is explicitly **do not commit, do not
+push**. When the maintainer approves a release, stage only the intended files,
+replace the old release PDFs, update README/.gitignore and release metadata,
+and push a normal fast-forward main plus the new version tag.
 
 ## License
 
 Documentation and release PDFs are CC-BY-SA-4.0; keep `LICENSE` unchanged.
-Attribute NeoCISC32 Project/contributors, cite manual/revision, link the
-license, indicate modifications; third-party background material is not
-project content.
+Attribute the copyright holder shown in the volume (currently `PhiLia093`),
+cite manual/revision, link the license, indicate modifications; third-party
+background material is not project content.
 
 ## Current publication
 
-- Revision **0.5.0**, December 2026.
-- Volume 1 (47 base families, 48 schemas at 00–2F) with EIP-relative address
-  form, EFLAGS bits0–4/mask1F, vectors0–5 (`#DB`=5).
-- Volume 2 privileged programming plus debug: 5 system families+BP => total 53
-  families, 55 schemas at 00–35 and E0; 185 reserved primary bytes; 16 prefix.
-- Release PDFs: Volume 1 and Volume 2 only. Appendix is Markdown-only.
-- No v0.5.0 Appendix PDF. Previous releases:
-  v0.1.0/v0.2.0 have own PDFs, v0.3.0 Markdown-only, v0.4.0 had three PDFs.
+- **Last committed release:** v0.5.0, December 2026 (Volume 1 and Volume 2
+  PDFs; Appendix Markdown-only).
+- **Uncommitted review state:** Volume 1 and Volume 2 are edited as revision
+  1.0.0 final volumes, with minimal covers, author/copyright `PhiLia093`,
+  current-state-only prose, and new PDFs
+  `NeoCISC32-v1.0.0-Volume1-Basic-Integer-Instructions.pdf` and
+  `NeoCISC32-v1.0.0-Volume2-Privileged-Programming.pdf`. Do not commit or push
+  until the maintainer approves.
+- Architecture counts remain: Volume 1 has 47 base families and 48 base
+  schemas at `00H`–`2FH`; Volume 2 adds five system families plus `BP`, giving
+  53 families and 55 schemas at `00H`–`35H` and `E0H`; 185 reserved primary
+  bytes and 16 predicate prefixes. EFLAGS bits0–4/mask1F; vectors0–5 (`#DB`=5).
+- Appendix remains Markdown-only and has not yet received the v1.0.0 editorial
+  cleanup. README and `.gitignore` still describe the committed v0.5.0 release.
+- Prior releases: v0.1.0/v0.2.0 have their own PDFs, v0.3.0 is Markdown-only,
+  v0.4.0 carried three PDFs.

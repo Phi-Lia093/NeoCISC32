@@ -15,8 +15,7 @@ The base architectural state consists of:
 - the 32-bit flat virtual address space, including memory and page-mapped
   state.
 
-There are no segment registers, descriptor caches, selector registers, or
-hidden segment bases. An implementation may have additional
+The execution state is flat. An implementation may have additional
 microarchitectural state, but that state MUST NOT change architectural
 results.
 
@@ -29,8 +28,7 @@ bit 31 is the most significant bit.
 
 NeoCISC32 defines a single, flat, 32-bit virtual address space of
 4,294,967,296 bytes. Byte addresses run from `00000000H` through
-`FFFFFFFFH`. There is no segmentation stage, no segment-relative offset,
-and no privilege-dependent segment hidden state.
+`FFFFFFFFH`. Effective addresses are 32-bit flat virtual addresses.
 
 The architecture is paged. A virtual address produced by an effective
 address or by `EIP` is translated through a paging mechanism before
@@ -77,7 +75,7 @@ not required user-visible execution environments of a compliant
 implementation. A system that exposes rings 1 or 2 MUST document their
 use; a portable program MUST NOT rely on them.
 
-All base integer instructions in this edition are available at every
+All base integer instructions in this volume are available at every
 privilege level, subject to paging permissions and the atomic access rules
 on their memory operands. The mechanisms for changing privilege level,
 delivering exceptions, and executing privileged instructions are defined in
@@ -99,11 +97,9 @@ operand bits according to the instruction definition; the bits themselves
 have no intrinsic signedness. Addresses and effective-address components
 are 32-bit values.
 
-There is no 16-bit operand type. The term *word* is avoided when an operand
-width is meant. Software that needs a 16-bit quantity represents it with
-bytes or with a dword whose upper bits it manages explicitly. There are no
-packed or unpacked decimal formats and no binary-coded decimal adjustment
-instructions.
+Integer operand widths are byte (8 bits) and dword (32 bits). Software that
+needs a 16-bit quantity represents it with bytes or with a dword whose upper
+bits it manages explicitly. Integer arithmetic is binary.
 
 All multi-byte integers, addresses, displacements, immediates, and address
 descriptors in memory use the little-endian byte order. Single-byte fields,
@@ -137,8 +133,8 @@ write to a full register replaces all 32 bits.
 | 15 | `r15` | `r15L` | 31 | `r31` | `r31L` |
 
 The register code is the same in register operand tags and in the base and
-index fields of memory address descriptors. There are no high-byte aliases
-analogous to `AH`, `CH`, `DH`, or `BH`.
+index fields of memory address descriptors. The low-byte alias is the only
+subregister alias.
 
 `r2` and `rSP` are two assembly names for register code 2. `rSP` does not
 have a separate encoding and does not change the meaning of `r2` in general
@@ -146,17 +142,13 @@ instructions. `r2` is a full general register; `PUSH`, `POP`, `CALL`, and
 `RET` use it as the architectural stack pointer. `r2L` is the low-byte
 alias of `r2`.
 
-All other registers are symmetric general registers. In particular:
-
-- there is no fixed accumulator for multiplication, division, comparison-
-  exchange, or any other instruction;
-- there is no implicit high-half register for multiplication or division;
-- there is no implicit counter register for loops or shifts;
-- there is no implicit source or destination index register.
+All 32 registers are symmetric general registers. Arithmetic, logic, bit,
+shift, multiply, divide, and comparison-exchange instructions select their
+data and index registers explicitly through their operands.
 
 ## Implicit architectural registers
 
-After revision 0.5.0, the only implicit general-register operands are:
+The only implicit general-register operands are:
 
 | Register | Instructions | Role |
 |:---|:---|:---|
@@ -165,15 +157,15 @@ After revision 0.5.0, the only implicit general-register operands are:
 
 `EFLAGS` is updated implicitly by arithmetic and comparison instructions
 and is tested implicitly by a predicate prefix. It is an independent
-register and may also appear as an explicit operand of `MOV`. There are no
-other implicit GPR operands.
+register and may also appear as an explicit operand of `MOV`. The implicit
+GPR operands are exactly those listed above.
 
 ## Instruction pointer
 
 `EIP` is a 32-bit register holding the virtual address of the current
 instruction. It is not part of the general register file and has no
-register code. It remains implicit in this revision to keep the privilege
-and MMU interface simple.
+register code. It is implicit to keep the privilege and MMU interface
+simple.
 
 An instruction fetch begins at the value of `EIP`. If a predicate prefix is
 present, `EIP` points to the prefix byte. The decoder reads the prefix, the
@@ -202,8 +194,7 @@ and has no low-byte alias. Only the following bits are implemented:
 | 4 | `OF` | Overflow flag |
 
 All other bits are reserved and read as zero. Writes to them are ignored.
-The auxiliary carry flag `AF` and direction flag `DF` of revision 0.1.0 are
-removed. The defined flag mask is:
+The defined flag mask is:
 
 ```text
 DEFINED_FLAGS_MASK = 0000001FH
@@ -275,13 +266,11 @@ extending it in software to a dword before `PUSH`. The calling convention
 that decides argument order, register preservation, and stack alignment is
 software-defined and is not part of this architecture.
 
-`CALL` pushes the 32-bit address of the following instruction; this is a
-near call only. `RET` removes the return address, and `RET imm32` adds an
-unsigned 32-bit immediate to `r2` after the pop. There are no far calls,
-far returns, call gates, segment selectors, or hardware stack-switch
-facilities. There is no `PUSHAD`, `POPAD`, `PUSHFD`, `POPFD`, `LEAVE`, or
-`ENTER` instruction. Use ordinary `MOV`, `PUSH`, and `POP` sequences for
-multi-register or flag save/restore operations.
+`CALL` pushes the 32-bit address of the following instruction; it performs
+an intra-level call. `RET` removes the return address, and `RET imm32`
+adds an unsigned 32-bit immediate to `r2` after the pop. Multi-register or
+flag save/restore operations use ordinary `MOV`, `PUSH`, and `POP`
+sequences.
 
 ## Predicate execution
 
@@ -323,11 +312,9 @@ all-or-nothing with respect to faults: a page fault, alignment fault,
 invalid encoding, or false predicate cannot leave a partially completed
 locked access.
 
-No instruction in this revision provides weaker or stronger alternatives
-to the locked memory `CMPXCHG`: there is no unlocked memory form, no
-`LOCK` prefix, and no separate fence or load-linked/store-conditional
-primitive. The ordering rules above are the complete base memory-ordering
-commitment.
+The ordering rules above and in [Exceptions and Faults](appendix-c-exception-model.md#appendix-c)
+are the complete base memory-ordering commitment. The locked memory form of
+`CMPXCHG` is the only atomic memory operation in the base instruction set.
 
 ## Exceptions and faults
 
@@ -355,9 +342,8 @@ from the skipped instruction does not occur; invalid encoding and
 instruction-fetch faults still take precedence.
 
 The saved context layout, handler lookup, gate format, and method of
-returning from an exception are defined in Volume 2. Asynchronous interrupts,
-debug exceptions, and privilege violations are not produced by base
-instructions in this edition.
+returning from an exception are defined in Volume 2. Base integer
+instructions produce only the exceptions listed in this section.
 
 ## Deterministic execution
 

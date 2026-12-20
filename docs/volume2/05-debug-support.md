@@ -1,6 +1,6 @@
 # Debug Support
 
-Revision 0.5.0 adds CPL 3 debugging: single-step execution, fifteen hardware
+NeoCISC32 provides CPL 3 debugging: single-step execution, fifteen hardware
 breakpoint address registers, a debug control word, a read-only debug status
 word, the `#DB` exception at vector 5, and the one-byte `BP` instruction.
 Hardware debug mechanisms are active only at CPL 3 and only when the Kernel

@@ -1,7 +1,7 @@
 # Initialization and Operating-System Flows
 
 This chapter collects the required initialization order and complete
-operating-system event flows for revision 0.5.0. All examples are
+operating-system event flows. All examples are
 single-core. The architecture-defined state is in the control registers;
 kernel stack tops, entry scratch slots, task contexts, and scheduling data
 are ordinary kernel memory managed by the operating system.

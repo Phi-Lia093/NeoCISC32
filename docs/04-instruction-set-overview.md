@@ -1,7 +1,7 @@
 # Instruction Set Overview
 
-The NeoCISC32 revision 0.5.0 base integer instruction set has **47
-instruction families**. Every explicit operand in this chapter uses the
+The NeoCISC32 base integer instruction set has **47 instruction families**.
+Every explicit operand in this chapter uses the
 uniform tagged format. The alphabetical reference in the next chapter is
 authoritative for operand roles, widths, encodings, and results.
 
@@ -30,13 +30,12 @@ The 47 families contain **23 three-operand data-processing families**:
 `ADD`, `ADC`, `SUB`, `SBB`, `AND`, `OR`, `XOR`, `MUL`, `IMUL`, `MULH`,
 `IMULH`, `DIV`, `REM`, `IDIV`, `IREM`, `SHL`/`SAL`, `SHR`, `SAR`, `ROL`,
 `ROR`, `BTS`, `BTR`, and `BTC`. `CMPXCHG` is a dedicated three-operand
-instruction with read-write `rExpected`. There are no old two-operand forms
-of the 23 converted families.
+instruction with read-write `rExpected`.
 
-There are no condition-suffixed instructions. `CMP`, `TEST`, and `BT`
-produce flags without a normal result destination. `BSF` and `BSR` keep
-their non-destructive two-operand form. `BSWAP`, `INC`, `DEC`, `NEG`, and
-`NOT` use non-destructive two-operand `src,dst` forms.
+Conditional execution uses the predicate prefix. `CMP`, `TEST`, and `BT`
+produce flags without a normal result destination. `BSF` and `BSR` use a
+non-destructive two-operand form. `BSWAP`, `INC`, `DEC`, `NEG`, and `NOT`
+use non-destructive two-operand `src,dst` forms.
 
 ## Width rules
 
@@ -85,8 +84,7 @@ multi-memory instructions are not atomic.
 
 Every memory operand uses the same `mem8` or `mem32` tag and the same 16-bit
 address descriptor. Base and index presence are independent bits, so all 32
-registers can be a base or an index. There is no no-index sentinel and no
-unavailable register.
+register codes can denote a base or an index.
 
 An instruction may have at most **two explicit memory operand slots**:
 
@@ -121,24 +119,10 @@ false, the instruction is a NOP and cannot raise a data-dependent fault. If
 true, it executes with its ordinary semantics. The prefix is counted in the
 instruction length and in relative target calculations.
 
-## Removed instruction classes
-
-Revision 0.5.0 contains no `CLC`, `STC`, `CMC`, `CLD`, `STD`, `PUSHAD`,
-`POPAD`, `PUSHFD`, `POPFD`, `LEAVE`, `CDQ`, `RCL`, `RCR`, `LOOP`, `LOOPE`,
-`LOOPNE`, `JECXZ`, or `XCHG`. It also contains no `MOVS`, `STOS`, `LODS`,
-`SCAS`, `CMPS`, repeat prefix, string-control byte, `REP`, `REPE`, or
-`REPNE` form. There are no BCD instructions and no bit-string forms that
-cross dword boundaries.
-
-It also contains no RX byte, ModR/M byte, SIB byte, R3 byte, direction bit,
-or old v0.2 instruction encoding. There is no two-operand form for any of
-the 23 three-operand families and no single-operand in-place form for the
-unary operations.
-
 ## Instruction timing
 
-No latency, throughput, pipeline behavior, or serialization rule is
-specified in this edition beyond the sequential consistency and locked
-`CMPXCHG` rules. An implementation MUST produce the same architectural
-state and exception behavior as the sequential operation definitions, but
-may do so using any internal organization that preserves the memory model.
+This volume specifies architectural results and the memory model, not
+latency, throughput, pipeline behavior, or instruction serialization. An
+implementation MUST produce the same architectural state and exception
+behavior as the sequential operation definitions, but may use any internal
+organization that preserves the memory model.

@@ -73,10 +73,10 @@ If the gate is disabled, the vector is not deliverable, or `GIE=0`, the
 pending bit remains set and the interrupt is not delivered. Kernel software
 can poll `TIMER_CTRL_STATUS.PENDING` or clear it by writing 1 to bit 31.
 
-There is no interrupt priority field in this revision. If several hardware
-interrupt sources are pending and deliverable at the same time, the
-architecture selects the lowest vector number. External interrupt-source
-integration and platform-level pending handling are outside Volume 2.
+If several hardware interrupt sources are pending and deliverable at the same
+time, the architecture selects the lowest vector number. External
+interrupt-source integration and platform-level pending handling are outside
+Volume 2.
 
 The timer vector MUST be in 16–255 for hardware delivery. Vectors 0–15 are
 reserved for exceptions and future hardware exceptions; a timer is not a

@@ -1,11 +1,10 @@
 # Instruction Encoding
 
-NeoCISC32 revision 0.5.0 uses variable-length, byte-aligned instructions.
-An instruction consists of an optional predicate prefix, one opcode byte,
-and a schema-defined sequence of tagged operands. Every explicit operand—
-register, memory, immediate, relative target, or special—is encoded in the
-same operand stream. There are no RX, ModR/M, SIB, or R3 bytes, no direction
-bits, and no prefix chains.
+NeoCISC32 uses variable-length, byte-aligned instructions. An instruction
+consists of an optional predicate prefix, one opcode byte, and a
+schema-defined sequence of tagged operands. Every explicit operand—register,
+memory, immediate, relative target, or special—is encoded in the same tagged
+operand stream.
 
 ## Instruction format
 
@@ -82,10 +81,10 @@ The documentation notation is:
 PRED cc instruction
 ```
 
-For example, `PRED NE JMP target` means jump when `ZF = 0`. There are no
-`Jcc`, `SETcc`, or `CMOVcc` opcode families. A prefix followed by another
-prefix byte (`F0H`–`FFH`) raises `#UD`. A prefix without a complete following
-instruction raises `#UD`, unless instruction fetching raises `#PF`.
+For example, `PRED NE JMP target` means jump when `ZF = 0`. A prefix
+followed by another prefix byte (`F0H`–`FFH`) raises `#UD`. A prefix without
+a complete following instruction raises `#UD`, unless instruction fetching
+raises `#PF`.
 
 ## Operand tags
 
@@ -118,8 +117,8 @@ The exact tag byte ranges are:
 | `EA` (address expression only) | `C2H` |
 
 A `reg8` operand is one of `r0L`–`r31L`; a `reg32` operand is one of
-`r0`–`r31`. There are no byte fields in other positions of a GPR and no
-register names embedded in opcodes.
+`r0`–`r31`. Register operands are named only through the tagged register
+fields.
 
 `REL32` is followed by four displacement bytes. `EA` is followed by a
 16-bit address descriptor and optional displacement; it computes an
@@ -319,10 +318,9 @@ operand, and `RET imm32` has exactly one operand descriptor (`imm32`).
 There is no optional trailing operand whose presence must be guessed from
 the next instruction stream.
 
-There are no separate immediate-width opcodes, direction bits, or byte/dword
-opcode variants: the operands carry their width classes and the schema
-validates them. There is no RX extension and no opcode-embedded register
-field.
+Operand tags carry width classes, and the opcode schema validates them. The
+encoding consists solely of the optional prefix, opcode, and tagged operand
+stream.
 
 ## Condition codes
 
@@ -395,24 +393,15 @@ first source, reads `r9`, calculates the result, then writes the destination
 memory. Another execution context may run between those accesses; the
 instruction is not an atomic read-modify-write.
 
-## Removed encodings
-
-There is no RX extension, no RX.R/RX.X/RX.B field, no ModR/M, no SIB, no R3
-byte, no direction bit, no opcode-embedded `+rd` field, and no immediate
-group extension. The old two-operand and one-operand in-place forms of the
-converted instructions are not aliases in revision 0.5.0. Old v0.2 opcode
-numbers have no meaning in this map.
-
 ## How to read the instruction reference
 
 Each instruction entry in [Instruction Set Reference](05-instruction-reference.md#instruction-set-reference)
 uses the following sequence:
 
 1. **Opcode, Instruction, and Description.** One row per accepted schema
-   or distinguished form. The opcode is one byte. There are no RX/R3 or
-   ModR/M columns. A schema row's operand spelling includes special names
-   such as `rExpected` and `newSrc` where the roles are not simply
-   `src1` and `src2`.
+   or distinguished form. The opcode is one byte. A schema row's operand
+   spelling includes special names such as `rExpected` and `newSrc` where
+   the roles are not simply `src1` and `src2`.
 2. **Operation.** A precise algorithmic statement. `←` assigns; `[addr]`
    reads or writes the byte or dword at `addr`; `EA` is an effective
    address. The operation is normative.
@@ -432,7 +421,5 @@ operands, including the destination, use the tagged operand format. The
 assembler syntax is a documentation convention; the encoding is determined
 only by the tag stream, the opcode schema, and the byte payloads.
 
-There are no cycle columns. This volume specifies architectural results, not
-performance. It also has one execution model, one flag model, and one
-exception section per entry; the real-mode and virtual-8086 exception lists
-of the 80386 manual do not apply.
+This volume specifies architectural results, not performance. Each entry
+has one execution model, one flag model, and one exception section.

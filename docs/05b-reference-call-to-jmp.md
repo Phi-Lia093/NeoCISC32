@@ -5,8 +5,7 @@
 | `0A` | `CALL target` | Push next EIP and branch to a target |
 
 `target` may be a `REL32` special operand, an absolute `imm32`, a `reg32`,
-or a `mem32`. Byte targets raise `#UD`. The compact old opcode-relative
-target encoding and the old separate direct/indirect opcodes are removed.
+or a `mem32`. Byte targets raise `#UD`.
 
 **Operation**
 
@@ -28,8 +27,8 @@ Pushes the address of the following instruction and transfers control to
 the target. A `REL32` target is relative to the end of the complete
 instruction, including any predicate prefix. An `imm32` target is an
 absolute address; `reg32` and `mem32` are indirect dword targets. A memory
-target is read before the old `r2` is decremented. Only a near call exists;
-no privilege or segment change occurs.
+target is read before the old `r2` is decremented. `CALL` transfers control
+without changing the current privilege level.
 
 The target is a dword address. A `reg8`, `mem8`, or `imm8` target is invalid
 and raises `#UD`. A false predicate suppresses the target read, the push,
@@ -53,7 +52,7 @@ leaves EIP and `r2` unchanged.
 | `0B` | `CLF mask` | Clear defined EFLAGS bits selected by a dword mask |
 
 `mask` is a dword register, memory dword, `imm32`, or sign-extended `imm8`.
-The destination is implicit EFLAGS. There is no old RX/ModR/M mask form.
+The destination is implicit EFLAGS.
 
 **Operation**
 
@@ -102,7 +101,7 @@ comparison.
 Computes `src1 − src2`, discards the arithmetic result, and sets flags.
 Both sources may be registers, memory, or immediates, subject to the
 two-memory operand limit. It is the normal producer for a following
-predicate prefix. The old two-operand destination-first forms are removed.
+predicate prefix.
 
 **Flags Affected**
 
@@ -148,8 +147,8 @@ the old destination value, with `ZF=0`. The other flags come from the same
 subtraction as a dword `CMP` of `rExpected` and the old destination.
 
 All source operands are read before writes, and aliasing among `rExpected`,
-`newSrc`, and a register destination follows the operation above. There is
-no implicit accumulator. A memory destination is one atomic locked
+`newSrc`, and a register destination follows the operation above. A memory
+destination is one atomic locked
 read-modify-write, naturally aligned, and requires write permission
 regardless of whether the comparison succeeds. If `newSrc` is memory, it is
 read before the locked destination event and is the second memory slot when
@@ -179,8 +178,7 @@ all data faults and the locked access.
 | `0E` | `DEC src,dst` | Decrement a byte or dword source into dst |
 
 `DEC` is byte-or-dword and non-destructive. `src` is readable at the
-selected width; `dst` is a writable register or memory at that width. The
-old single-operand in-place form is removed.
+selected width; `dst` is a writable register or memory at that width.
 
 **Operation**
 
@@ -214,7 +212,6 @@ operands. `#PF` if a required memory access fails.
 
 `DIV` is dword-only. `dividend` and `divisor` are readable dword sources;
 `dst` is a writable dword register or memory. Byte data operands raise `#UD`.
-The old two-operand form is removed.
 
 **Operation**
 
@@ -230,10 +227,9 @@ CF ← 0;  PF ← 0;  ZF ← 0;  SF ← 0;  OF ← 0;
 **Description**
 
 Computes the unsigned dword quotient of the first source by the second and
-writes it to the destination. The dividend is one dword, not a register
-pair; there is no implicit high half and no `CDQ`. `REM` computes the
-remainder independently. On success all five condition flags are cleared;
-on `#DE` flags are unchanged.
+writes it to the destination. The dividend is one dword supplied as an
+ordinary source operand. `REM` computes the remainder independently. On
+success all five condition flags are cleared; on `#DE` flags are unchanged.
 
 **Flags Affected**
 
@@ -293,8 +289,7 @@ fails.
 
 `IMUL` is dword-only and non-destructive. Both sources are readable dword
 values and `dst` is `reg32` or `mem32`. `imm8` is a sign-extended short
-dword immediate; `imm32` is also allowed. The old two-operand form and the
-old separate immediate-suffix forms are removed.
+dword immediate; `imm32` is also allowed.
 
 **Operation**
 
@@ -312,8 +307,8 @@ PF ← EvenParity(LowByte(DST));  ZF ← (DST = 0);  SF ← DST[31];
 Forms the signed 64-bit product of the two explicit source values and writes
 the low 32 bits to the destination. `CF` and `OF` report whether the full
 signed product is not the sign extension of the low dword result.
-`IMULH` returns the high dword. There is no implicit accumulator or high-half
-register. `IMUL r5,r6,r5` is the explicit in-place form.
+`IMULH` returns the high dword. `IMUL r5,r6,r5` is the explicit in-place
+form.
 
 **Flags Affected**
 
@@ -351,7 +346,7 @@ PF ← EvenParity(LowByte(DST));  ZF ← (DST = 0);  SF ← DST[31];
 Forms the signed 64-bit product and writes its high 32 bits to `dst`.
 The low half is not returned; save both original operands elsewhere before
 `IMULH` if the low product is also needed, then use `IMUL` on those saved
-operands. There is no implicit accumulator or high-half register.
+operands.
 
 **Flags Affected**
 
@@ -371,7 +366,7 @@ if a required memory access fails.
 
 `INC` is byte-or-dword and non-destructive. The source is readable at the
 selected width; the destination is a writable register or memory at that
-width. The old single-operand in-place form is removed.
+width.
 
 **Operation**
 
@@ -441,8 +436,7 @@ reserved encoding. `#PF` if a required memory access fails.
 | `15` | `JMP target` | Transfer control to a relative, absolute, register, or memory target |
 
 `target` may be `REL32`, absolute `imm32`, `reg32`, or `mem32`. Byte targets
-raise `#UD`. The old separate relative and register/memory opcodes are
-removed; a `PRED cc` prefix makes the jump conditional.
+raise `#UD`. A `PRED cc` prefix makes the jump conditional.
 
 **Operation**
 

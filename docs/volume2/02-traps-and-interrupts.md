@@ -21,8 +21,8 @@ those items in software.
 | 6–15 | Reserved for future hardware exceptions |
 | 16–255 | System use: software `INT`, timer, and external hardware interrupts |
 
-Synchronous exceptions use vectors 0–5. There is no `#FP` producer in this
-revision. Hardware debug events are synchronous `#DB` exceptions at vector 5;
+Synchronous exceptions use vectors 0–5. The architecture has no `#FP`
+producer. Hardware debug events are synchronous `#DB` exceptions at vector 5;
 they are further constrained to CPL 3 and the CMS/debug enable rules in
 [Debug Support](05-debug-support.md#debug-support). Hardware interrupt
 sources—including the core timer and external interrupt lines—MUST use
@@ -51,7 +51,7 @@ INT_ATTR(v)    = 00010000H + 2v + 1
 | 4:3 | `TARGET_CPL` | Privilege level of the handler after entry |
 | 31:5 | Reserved | Read zero, writes ignored |
 
-There is no separate vector-enable bitmap and no priority field.
+Interrupt enable is controlled by the gate `ENABLE` bit and the global `GIE`.
 
 ### Gate availability by event
 
@@ -243,7 +243,7 @@ that task's page tables.
 
 This entry model is intended for single-core systems. A future symmetric
 multiprocessor extension needs a per-core scratch base or equivalent
-processor identifier register, which is outside revision 0.5.0.
+processor identifier register, which is outside this architecture.
 
 ## Initialization rules
 

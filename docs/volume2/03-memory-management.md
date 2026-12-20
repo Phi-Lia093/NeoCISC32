@@ -92,8 +92,8 @@ For a 4 MB mapping, the single large PDE supplies R/W/X/U.
 - An access fails with `#PF` when a required `V` is zero, a permission check
   fails, a reserved field is nonzero, or a large-page alignment is invalid.
 
-There are no accessed/dirty software-enable controls. Hardware sets the leaf
-`A` bit on a successful translation and sets leaf `D` on a successful write.
+Hardware sets the leaf `A` bit on a successful translation and sets leaf `D`
+on a successful write.
 Page-table updates by the hardware bypass ordinary data-page write
 permission. These A/D updates are page-walk metadata and are **not** rolled
 back by a later exception: a faulting instruction may leave A and/or D set in
@@ -122,8 +122,7 @@ The following events invalidate the entire TLB automatically:
 - any `STCR` to `CMS` (including one that leaves `PE` unchanged);
 - a successful `TLBINV` with no operand.
 
-There is no ASID or process-context identifier in this revision. Context
-switches by changing `PT_BASE` therefore invalidate all translations.
+Context switches change `PT_BASE` and therefore invalidate all translations.
 
 ## Page-fault reporting
 

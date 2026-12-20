@@ -6,7 +6,7 @@
 
 `ADC` is byte-or-dword. `dst` selects the width; all non-immediate data
 operands must match it. `imm8` is a short dword immediate when the width is
-dword. The old `ADC dst,src` form is removed.
+dword.
 
 **Operation**
 
@@ -55,7 +55,7 @@ DST ← result;
 Adds the two source values modulo the selected operand width and writes the
 result to `dst`. The sources can be registers, memory, immediates, or any
 allowed combination subject to the two-memory limit. `ADD r5,r6,r5` is the
-in-place form. The old two-operand forms are removed.
+in-place form.
 
 **Flags Affected**
 
@@ -91,8 +91,7 @@ PF ← EvenParity(LowByte(result));
 
 Performs a bitwise conjunction. Every source bit participates in the
 corresponding result bit, and the sources are unchanged. The byte form writes
-only bits 7:0 of a register destination. The old two-operand forms are
-removed.
+only bits 7:0 of a register destination.
 
 **Flags Affected**
 
@@ -188,8 +187,7 @@ memory destination is not written. The source is not modified.
 | `05` | `BSWAP src,dst` | Reverse the four bytes of a dword source |
 
 `BSWAP` is dword-only and non-destructive. `src` may be any readable dword
-source and `dst` must be `reg32` or `mem32`. Byte data operands raise `#UD`. The
-old single-operand in-place form is removed.
+source and `dst` must be `reg32` or `mem32`. Byte data operands raise `#UD`.
 
 **Operation**
 
@@ -263,7 +261,6 @@ unchanged.
 
 `BTC` is dword-only and non-destructive. `bitBase` is a readable dword,
 `bitIndex` is a width-neutral control value, and `dst` is `reg32` or `mem32`.
-The old two-operand in-place form is removed.
 
 **Operation**
 

@@ -43,8 +43,7 @@ reserved encoding. `#PF` if a required memory access fails.
 
 `RET` has no operand and uses opcode `23H`. The stack-adjustment form uses
 opcode `2FH` and exactly one `imm32` operand; `imm8` and other operands are
-invalid. Both forms use implicit `r2/rSP`. The old RX/opcode encoding is
-removed.
+invalid. Both forms use implicit `r2/rSP`.
 
 **Operation**
 
@@ -62,9 +61,9 @@ FI;
 Reads a 32-bit return address from the top of the `r2/rSP` stack, advances
 `r2` by four, and loads the return address into EIP. The second form then
 adds the dword immediate to `r2` to discard argument bytes. The total
-increment is `4 + imm32`. Only a near return exists; no segment reload,
-stack switch, or privilege change occurs. A false predicate skips the stack
-read and transfer.
+increment is `4 + imm32`. `RET` performs an intra-level return without
+changing the current privilege level or address-space context. A false
+predicate skips the stack read and transfer.
 
 **Flags Affected**
 
@@ -83,8 +82,7 @@ schemas. `#PF` if the return-address read or target fetch faults.
 
 `ROL` is byte-or-dword; `dst` selects the data width and `value` must match
 it. `count` is a width-neutral control value from a register, memory, or
-immediate; only its low five bits are used. The old two-operand and
-CL-style forms are removed.
+immediate; only its low five bits are used.
 
 **Operation**
 
@@ -258,7 +256,7 @@ operands. `#PF` if a required memory access fails.
 | `28` | `SBB src1,src2,dst` | Subtract src2 and old CF from src1 into dst |
 
 `SBB` is byte-or-dword; `dst` selects the width. `imm8` is sign-extended
-when the operation is dword. The old two-operand forms are removed.
+when the operation is dword.
 
 **Operation**
 
@@ -422,7 +420,7 @@ memory mask cannot be read.
 | `2C` | `SUB src1,src2,dst` | Subtract src2 from src1 into dst |
 
 `SUB` is byte-or-dword; `dst` selects the width. `imm8` is sign-extended
-when the operation is dword. The old two-operand forms are removed.
+when the operation is dword.
 
 **Operation**
 
@@ -473,8 +471,7 @@ PF ← EvenParity(LowByte(result));
 
 Performs a bitwise AND of the two sources and sets logical flags without
 writing a result. Neither source is modified. Both sources may be memory or
-immediate, subject to the two-memory limit. The old immediate-specific
-opcode group is removed.
+immediate, subject to the two-memory limit.
 
 **Flags Affected**
 
@@ -510,7 +507,7 @@ PF ← EvenParity(LowByte(result));
 
 Sets each destination bit to one exactly when the corresponding source bits
 differ. The sources are unchanged. Immediate sources follow the width rules
-above. The old two-operand forms are removed.
+above.
 
 **Flags Affected**
 
