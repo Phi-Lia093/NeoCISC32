@@ -1,0 +1,27 @@
+# Local PDF build and render intermediates. The final distributed PDF is tracked.
+.build/
+build/
+out/
+*.aux
+*.log
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.typ.tmp
+
+# Local tooling, caches, and virtual environments. None belong in this docs-only repository.
+tools/
+.toolchain/
+.cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editor and operating-system clutter.
+.DS_Store
+Thumbs.db
+*.swp
+*~
