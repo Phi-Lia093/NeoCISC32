@@ -1,106 +1,119 @@
 # Appendix C — Exceptions and Faults {#appendix-c}
 
-This appendix consolidates the synchronous exception behavior of the base
-integer instructions. The numeric vectors are part of the architectural
-model, but the descriptor layout and exception-delivery mechanism are
-reserved for the system-programming volume.
+This appendix consolidates the synchronous exception behavior, atomic
+access rules, and base memory ordering of revision 0.2.0. The descriptor
+layout and exception-delivery mechanism are reserved for the
+system-programming volume.
 
 ## Base exception set
 
 | Name | Vector | Architectural cause |
 |:---|:---:|:---|
-| `#DE` | 0 | Division error from `DIV` or `IDIV` |
+| `#DE` | 0 | Division or remainder error in `DIV`, `REM`, `IDIV`, or `IREM` |
 | `#UD` | 6 | Invalid or reserved instruction encoding |
+| `#GP` | 13 | Misaligned locked memory `CMPXCHG` |
 | `#PF` | 14 | Page fault on an instruction fetch or data access |
 
-No other synchronous exception is produced by a base integer
-instruction in this edition. The base ISA does not define `#BP`, `#OF`,
-`#BR`, `#NM`, `#TS`, `#NP`, `#SS`, `#GP`, `#MF`, `#AC`, or alignment
-exceptions for these instructions. In particular:
-
-- There is no real-address-mode or virtual-8086 exception behavior
-  because neither mode exists.
-- There is no segment-limit, selector, task-state, or call-gate fault
-  because no such state or transfer exists.
-- There is no alignment fault; unaligned byte and dword accesses are
-  architecturally defined.
-- There is no floating-point or coprocessor exception in the base set.
-- Debug exceptions, single-step traps, and asynchronous interrupts
-  require system state not defined in this edition.
+No other synchronous exception is produced by a base integer instruction
+in this edition. In particular, there is no alignment exception for
+ordinary loads and stores, no segment-limit fault, no task-state or gate
+fault, no coprocessor exception, and no string restart state.
 
 ## Invalid-opcode exception
 
 `#UD` is raised before any architectural state changes when the decoder
-encounters any of the following:
+encounters:
 
 - a primary opcode marked reserved in [Opcode Map](appendix-b-opcode-map.md#appendix-b);
+- a second predicate prefix or a prefix with no following complete opcode;
 - a reserved or nonzero ModR/M `reg` extension, including failure of a
   required `/0`;
-- a register code in a bit-scan, bit-test, multiply, or divide group that
-  is reserved by that group;
-- `LEA` with ModR/M `mod = 11`;
-- a string-group opcode with a string-control byte whose bits 7:6 are
-  not zero, whose operation value is 5–7, or whose repeat mode is not
-  accepted for that operation.
+- a nonzero reserved RX bit, or a nonzero RX extension field for a field
+  that is not a live selector;
+- a nonzero R3 reserved field for `CMPXCHG`;
+- `LEA` with `mod = 11`, or a `BSWAP` form that is not `/0` register-direct;
+- a reserved encoding of a flag-register form or any other defined group.
 
 The decoder also treats an incomplete instruction at the end of a mapped
 page as an instruction-fetch fault: fetching the missing bytes raises
-`#PF` rather than inventing padding bytes. The architectural instruction
-length is determined by the opcode fields; bytes following the
-instruction are never consumed as an extension unless the opcode defines
-them.
+`#PF` rather than inventing padding bytes. Decode validity is checked even
+when the predicate would be false, because the instruction length must be
+known before it can be skipped. A valid encoding with a false predicate
+does not raise a data-dependent exception.
 
-## Divide-error exception
+## Divide and remainder errors
 
-`#DE` is raised by `DIV` when the source divisor is zero or when the
-unsigned quotient of `EDX:EAX` by the source exceeds `FFFFFFFFH`.
-`IDIV` raises `#DE` when the divisor is zero or the signed quotient of
-`EDX:EAX` by the source lies outside `[−2^31, 2^31 − 1]`. The signed
-overflow case includes `−2,147,483,648 / −1`.
+`#DE` is raised as follows:
 
-The divide instruction must first decode and obtain its source operand.
-An invalid encoding raises `#UD`; a page fault while reading a memory
-divisor raises `#PF`; otherwise the arithmetic check raises `#DE`. On
-`#DE`, `EAX`, `EDX`, and all flags are unchanged. No quotient or remainder
-is partially written.
+- `DIV`: divisor is zero; the unsigned 32-bit quotient always fits;
+- `REM`: divisor is zero;
+- `IDIV`: divisor is zero or the signed quotient is outside
+  `[−2^31, 2^31−1]` (the overflow case is `−2,147,483,648 / −1`);
+- `IREM`: divisor is zero only; `INT_MIN IREM −1` returns zero without
+  raising `#DE`.
+
+The divide or remainder instruction first decodes and obtains its source
+operand. An invalid encoding raises `#UD`; an ineligible or unavailable
+memory operand raises `#PF`; otherwise the arithmetic check raises `#DE`.
+On `#DE`, the destination, the divisor, and all flags are unchanged. No
+quotient or remainder is partially written. A false predicate suppresses
+the zero-divisor and overflow checks along with the result.
+
+## General-protection exception
+
+`#GP` is raised only when `CMPXCHG` has a memory destination whose effective
+address is not a multiple of four. The locked dword must be naturally
+aligned. The fault occurs before any memory write, before the destination
+or expected register is updated, and before a successful atomic completion.
+The fault is deterministic: alignment is checked on the 32-bit effective
+address before the memory access. Alignment is checked before paging, so a
+misaligned address raises `#GP` even if its page is also unmapped or
+otherwise inaccessible.
 
 ## Page-fault exception
 
-`#PF` is raised when an instruction fetch or a data access cannot be
-completed under the paging translation and access rules. This includes a
-non-present page, an access that violates the page's permission, and a
+`#PF` is raised when an instruction fetch or a required data access cannot
+be completed under the paging translation and access rules. This includes
+a non-present page, an access that violates the page's permission, and a
 multi-byte operand that extends past `FFFFFFFFH`. An implementation MAY
 detect the fault before or during the access, but it MUST present the
-architectural state described below. The format of a page-fault error
-code and the registers that describe the faulting address are reserved
-for the system-programming volume.
+architectural state below. The format of a page-fault error code and the
+registers describing the faulting address are reserved for the
+system-programming volume.
 
-For an instruction fetch, the saved `EIP` is the address of the
-unfetchable instruction. If a preceding instruction transferred control
-to that address, the transfer itself has completed; the fault does not
-undo the branch, call, or return.
+For an instruction fetch, the saved `EIP` is the address of the unfetchable
+instruction or prefix. If a preceding instruction transferred control to
+that address, the transfer itself has completed; the fault does not undo
+the branch, call, or return.
+
+For a true-predicate memory-destination `CMPXCHG`, the dword must permit a
+write regardless of whether the comparison succeeds. A read-only or
+otherwise non-writable page raises `#PF` even when the old destination
+would not equal `rExpected`. An alignment failure on that address raises
+`#GP` first, as described above.
 
 ## Fault precision
 
 All base exceptions are synchronous and precise.
 
-- On `#UD` or `#DE`, all architectural register state and memory state
-  are unchanged. A `#UD` saved context identifies the first byte of the
-  invalid instruction.
-- For a non-string instruction, a `#PF` raised while performing the
-  instruction leaves all architectural registers, flags, and memory
-  unchanged. Some instructions access more than one memory location,
-  such as the multiple accesses of `POPAD` or `PUSHAD`, or the
-  memory-destination form of `XCHG`; they still present the complete
-  instruction as unexecuted on such a fault.
-- For a string instruction without a repeat mode, a fault in its single
-  iteration leaves all architectural state unchanged.
-- For a repeated string instruction, the rules in
-  [String Operations](04-instruction-set-overview.md#string-operations) apply: completed iterations are
-  committed, and a faulting iteration has no partial architectural
-  effect. `EIP` identifies the repeated instruction, so a successful
-  handler return retries from the next element using the updated `ECX`,
-  indexes, flags, and memory.
+- On `#UD`, all architectural register state and memory state are unchanged.
+  The saved context identifies the first byte of the invalid instruction or
+  prefix.
+- On `#DE` or `#GP`, all architectural register state, flags, and memory
+  state are unchanged.
+- For a non-control instruction, a `#PF` raised while performing a true
+  predicate's instruction leaves all architectural registers, flags, and
+  memory unchanged. Some instructions perform multiple memory accesses or a
+  read-modify-write, such as `PUSH` or the memory-destination form of
+  `CMPXCHG`; they still present the complete instruction as unexecuted on
+  such a fault.
+- A false predicate suppresses data reads, writes, stack-pointer updates,
+  lock acquisition, data page faults, `#GP`, and `#DE` from the skipped
+  instruction. It does not suppress `#UD` from invalid encoding or `#PF`
+  from fetching the instruction bytes themselves.
+- A fault on fetching the target instruction after a completed `JMP`,
+  `CALL`, or `RET` does not undo that completed transfer. The saved `EIP`
+  is the target address.
 
 This precision rule describes the architectural state presented to the
 exception handler; it does not require an implementation to use any
@@ -110,23 +123,44 @@ particular pipeline, checkpoint, or rollback mechanism.
 
 For a single instruction, the architectural priority is:
 
-1. decode and validate all opcode, ModR/M, SIB, and string-control fields;
-2. perform required operand reads and all access checks, including write
-   permission and address-range checks for memory destinations;
-3. perform the arithmetic check and produce `#DE` when applicable;
-4. commit the instruction's architectural result.
+1. fetch and decode the optional prefix, opcode, RX, R3, ModR/M, SIB, and
+   immediate fields; validate all reserved and extension rules;
+2. evaluate the predicate, if present, from the current EFLAGS;
+3. if the predicate is false, advance `EIP` past the complete valid
+   encoding and perform no other architectural action;
+4. for a true predicate, perform required operand reads, alignment checks,
+   and effective-address checks; perform the arithmetic check and produce
+   `#DE` when applicable;
+5. commit the instruction's architectural result.
 
-Step 1 produces `#UD` before any data access. Step 2 produces `#PF` if a
-memory operand required by a valid encoding cannot be read or written.
-Step 3 produces `#DE` only after a valid divisor has been obtained. All
-fault checks are complete before step 4, because the commit step does
-not itself raise a base synchronous exception. This ordering is
-deterministic and does not depend on speculative execution.
+Step 1 produces `#UD` before any data access and before a predicate can
+skip an invalid target. Step 4 produces `#GP` for a misaligned locked
+`CMPXCHG` before its memory access, `#PF` for an unavailable required
+memory access (including the write-permission check on either `CMPXCHG`
+outcome), and `#DE` only after a valid divisor has been obtained. Alignment
+is checked before paging. The commit step does not raise a base synchronous
+exception. This ordering is deterministic and does not depend on
+speculative execution.
+
+## Atomicity and memory ordering
+
+The base data-memory model is sequentially consistent. Every completed
+ordinary dword or byte read, ordinary write, and locked memory `CMPXCHG`
+appears in one total order consistent with each execution context's
+program order. For `CMPXCHG`, the comparison, conditional destination
+update, expected-register update, and flag update correspond to one atomic
+read-modify-write event from the point of view of memory. No other observer
+can see a state in which the memory destination changed but the atomic
+event did not complete.
+
+A register-destination `CMPXCHG` has no shared-memory effect and is not
+locked. There is no unlocked memory form, no standalone `LOCK` prefix, and
+no weaker load-linked/store-conditional facility in this revision.
 
 ## System-programming boundary
 
 The handlers for these exceptions, the stack on which their context is
-saved, privilege transitions, and gate descriptors are defined only by
-the future system-programming volume. This appendix defines the causes
-and application-visible fault guarantees of base instructions, not the
-system software interface for delivering an exception.
+saved, privilege transitions, and gate descriptors are defined only by the
+future system-programming volume. This appendix defines causes and
+fault guarantees of base instructions, not the system software interface
+for delivering an exception.

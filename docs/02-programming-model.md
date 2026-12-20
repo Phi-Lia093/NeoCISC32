@@ -9,10 +9,9 @@ privileged system interface.
 
 The base architectural state consists of:
 
-- eight general-purpose registers: `EAX`, `ECX`, `EDX`, `EBX`, `ESP`,
-  `EBP`, `ESI`, and `EDI`;
+- 32 general-purpose registers, `r0` through `r31`;
 - the instruction pointer `EIP`;
-- the flags register `EFLAGS`;
+- the independent flags register `EFLAGS`;
 - the 32-bit flat virtual address space, including memory and page-mapped
   state.
 
@@ -38,26 +37,27 @@ address or by `EIP` is translated through a paging mechanism before
 physical memory is accessed. The page-table format, translation control,
 permission checks, and address-translation instructions are part of the
 system-programming interface and are reserved for a later volume. This
-edition uses `#PF` (page fault) as the architectural fault for a virtual
-memory access or instruction fetch that cannot be completed by that
-mapping.
+edition uses `#PF` for a virtual memory access or instruction fetch that
+cannot be completed by that mapping.
 
 Effective-address arithmetic is modulo 2^32. The resulting 32-bit value is
 the virtual address of the first byte of the operand. A multi-byte operand
 occupies consecutive virtual addresses in increasing order. If the operand
 would extend past `FFFFFFFFH`, the access raises `#PF`; it does not wrap to
-address `00000000H`. Stack-pointer and index-register updates are ordinary
-32-bit modulo-2^32 arithmetic and do wrap.
+address `00000000H`. General-register arithmetic, including `r2/rSP`
+updates, wraps modulo 2^32.
 
-Unaligned byte and dword operands are architecturally supported. An
-unaligned dword may cross a page boundary; every byte must be accessible
-for the access to succeed, otherwise `#PF` is raised. No alignment
-exception exists in this edition. Implementations MAY perform an unaligned
-access in one or several physical memory operations, provided the
-architectural result and fault behavior are preserved.
+Unaligned byte and dword operands are architecturally supported for
+ordinary accesses. An unaligned dword may cross a page boundary; every byte
+must be accessible for the access to succeed, otherwise `#PF` is raised.
+No alignment exception exists for ordinary data accesses. The locked memory
+form of `CMPXCHG` is the sole alignment-restricted data access: it requires
+a naturally aligned dword and raises `#GP` otherwise.
 
 Instruction fetch uses the same virtual address space and paging rules as
-data access. Instruction bytes have no required alignment.
+data access. Instruction bytes have no required alignment. The optional
+predicate prefix is part of the instruction and is fetched and validated
+like every other instruction byte.
 
 ## Privilege levels
 
@@ -79,10 +79,10 @@ implementation. A system that exposes rings 1 or 2 MUST document their
 use; a portable program MUST NOT rely on them.
 
 All base integer instructions in this edition are available at every
-privilege level, subject to paging permissions on their memory operands.
-The mechanisms for changing privilege level, delivering exceptions, and
-executing privileged instructions belong to the system-programming
-interface and are reserved for a later volume.
+privilege level, subject to paging permissions and the atomic access rules
+on their memory operands. The mechanisms for changing privilege level,
+delivering exceptions, and executing privileged instructions belong to the
+system-programming interface and are reserved for a later volume.
 
 ## Data representation
 
@@ -95,174 +95,257 @@ The base instruction set uses two operand widths, named *byte* and
 | Dword | 32 bits | 0 through 4,294,967,295 | −2,147,483,648 through 2,147,483,647 |
 
 Signed integers use two's-complement representation. Addition,
-subtraction, negation, multiplication, and division interpret operand bits
-according to the instruction definition; the bits themselves have no
-intrinsic signedness. Addresses and effective-address components are
-32-bit values.
+subtraction, negation, multiplication, division, and remainder interpret
+operand bits according to the instruction definition; the bits themselves
+have no intrinsic signedness. Addresses and effective-address components
+are 32-bit values.
 
-There is no 16-bit operand type. The term *word* is avoided in this manual
-when an operand width is meant, because it denotes 16 bits in the Intel
-80386 tradition. Software that needs a 16-bit quantity represents it with
+There is no 16-bit operand type. The term *word* is avoided when an operand
+width is meant. Software that needs a 16-bit quantity represents it with
 bytes or with a dword whose upper bits it manages explicitly. There are no
-packed or unpacked decimal data formats and no binary-coded decimal
-adjustment instructions.
+packed or unpacked decimal formats and no binary-coded decimal adjustment
+instructions.
 
-A conditional result produced by `SETcc` is a byte containing `00H` or
-`01H`. All other multi-byte integers, addresses, displacements, and
-immediates in memory use the little-endian byte order.
+All multi-byte integers, addresses, displacements, and immediates in memory
+use the little-endian byte order. Single-byte fields, including the
+optional predicate prefix and the RX and R3 register-selector bytes defined
+in [Instruction Encoding](03-instruction-encoding.md#instruction-encoding),
+have no byte order.
 
 ## General-purpose registers
 
-The general register file contains eight 32-bit registers. Each register
-has a low-byte alias that accesses bits 7:0 of the same register. A write
-to a low-byte alias replaces only those eight bits; bits 31:8 are
-unchanged. A write to a dword register replaces all 32 bits.
+The general register file contains 32 32-bit registers. Each register has a
+low-byte alias that accesses bits 7:0 of the same register. A write to a
+low-byte alias replaces only those eight bits; bits 31:8 are unchanged. A
+write to a full register replaces all 32 bits.
 
-| Code | Dword register | Low-byte alias |
-|:---:|:---|:---|
-| 0 | `EAX` | `AL` |
-| 1 | `ECX` | `CL` |
-| 2 | `EDX` | `DL` |
-| 3 | `EBX` | `BL` |
-| 4 | `ESP` | `SPL` |
-| 5 | `EBP` | `BPL` |
-| 6 | `ESI` | `SIL` |
-| 7 | `EDI` | `DIL` |
+| Code | Register | Low-byte alias | Code | Register | Low-byte alias |
+|:---:|:---|:---|:---:|:---|:---|
+| 0 | `r0` | `r0L` | 16 | `r16` | `r16L` |
+| 1 | `r1` | `r1L` | 17 | `r17` | `r17L` |
+| 2 | `r2` / `rSP` | `r2L` | 18 | `r18` | `r18L` |
+| 3 | `r3` | `r3L` | 19 | `r19` | `r19L` |
+| 4 | `r4` | `r4L` | 20 | `r20` | `r20L` |
+| 5 | `r5` | `r5L` | 21 | `r21` | `r21L` |
+| 6 | `r6` | `r6L` | 22 | `r22` | `r22L` |
+| 7 | `r7` | `r7L` | 23 | `r23` | `r23L` |
+| 8 | `r8` | `r8L` | 24 | `r24` | `r24L` |
+| 9 | `r9` | `r9L` | 25 | `r25` | `r25L` |
+| 10 | `r10` | `r10L` | 26 | `r26` | `r26L` |
+| 11 | `r11` | `r11L` | 27 | `r27` | `r27L` |
+| 12 | `r12` | `r12L` | 28 | `r28` | `r28L` |
+| 13 | `r13` | `r13L` | 29 | `r29` | `r29L` |
+| 14 | `r14` | `r14L` | 30 | `r30` | `r30L` |
+| 15 | `r15` | `r15L` | 31 | `r31` | `r31L` |
 
-The register code is the same in opcodes, ModR/M fields, and SIB fields
-for byte and dword operations. There are no high-byte aliases analogous to
-`AH`, `CH`, `DH`, or `BH`. In particular, register code 4 always selects
-`ESP` or its low byte `SPL`; it never selects a high byte of another
-register.
+The register code is the same in opcodes, ModR/M fields, RX extension
+fields, SIB fields, and R3 fields for byte and dword operations. There are
+no high-byte aliases analogous to `AH`, `CH`, `DH`, or `BH`.
 
-The names `SPL`, `BPL`, `SIL`, and `DIL` are ordinary low-byte aliases in
-NeoCISC32. They are not conditional on a mode or prefix.
+`r2` and `rSP` are two assembly names for register code 2. `rSP` does not
+have a separate encoding and does not change the meaning of `r2` in general
+instructions. `r2` is a full general register; `PUSH`, `POP`, `CALL`, and
+`RET` use it as the architectural stack pointer. `r2L` is the low-byte
+alias of `r2`.
 
-`ESP` is the architectural stack pointer and also a general-purpose
-register. It may be used in any address expression or integer operation,
-but `PUSH`, `POP`, `CALL`, `RET`, `PUSHAD`, `POPAD`, and `LEAVE` use it
-implicitly as described in their reference entries. `EBP` has no implicit
-role in addressing unlike the 80386; it is solely a general-purpose
-register unless an instruction names it in `LEAVE`.
+All other registers are symmetric general registers. In particular:
+
+- there is no fixed accumulator for multiplication, division, comparison-
+  exchange, or any other instruction;
+- there is no implicit high-half register for multiplication or division;
+- there is no implicit counter register for loops or shifts;
+- there is no implicit source or destination index register.
+
+## Implicit architectural registers
+
+After revision 0.2.0, the only implicit general-register operands are:
+
+| Register | Instructions | Role |
+|:---|:---|:---|
+| `r2` / `rSP` | `PUSH`, `POP`, `CALL`, `RET` | Stack pointer; `PUSH`/`CALL` decrement it, `POP`/`RET` increment it |
+| `EIP` | All instruction fetch and control transfers | Instruction pointer; not encodable as a GPR |
+
+EFLAGS is updated implicitly by arithmetic and comparison instructions and
+is tested implicitly by a predicate prefix, but it is an independent
+register and its explicit access is limited to `MOV`, `CLF`, `STF`, and
+`RVF` as defined below. There are no other implicit GPR operands.
 
 ## Instruction pointer
 
 `EIP` is a 32-bit register holding the virtual address of the current
-instruction. It is not a general-purpose register and has no register
-code. An instruction fetch begins at the value of `EIP`; the decoder reads
-as many bytes as the instruction format requires and advances `EIP` to the
-address immediately following the final byte.
+instruction. It is not part of the general register file and has no
+register code. It remains implicit in this revision to keep the privilege
+and MMU interface simple.
 
-Relative displacements and `LOOP`-family targets are added to the address
-of the next instruction using 32-bit arithmetic and sign extension of the
-displacement. Thus a displacement of −5 branches five bytes before the
-next instruction. Control-transfer instructions assign a new 32-bit value
-to `EIP`; all other instructions advance it sequentially. The address
-computation of the next instruction wraps modulo 2^32 before the fetch is
-checked against paging.
+An instruction fetch begins at the value of `EIP`. If a predicate prefix is
+present, `EIP` points to the prefix byte. The decoder reads the prefix and
+the following instruction and advances `EIP` to the address immediately
+following the final byte of the complete instruction. A false predicate
+does not change the size of the instruction: execution continues after the
+whole prefixed instruction.
+
+Relative displacements are always computed from the address of the next
+instruction after the complete instruction, including any predicate
+prefix. The arithmetic wraps modulo 2^32 before the fetch is checked
+against paging. Control-transfer instructions assign a new 32-bit value to
+`EIP`; all other instructions advance it sequentially.
 
 ## Flags register
 
-`EFLAGS` is a 32-bit register. Only the following bits are implemented in
-this edition:
+`EFLAGS` is an independent 32-bit register. It is not one of `r0`–`r31`
+and has no low-byte alias. Only the following bits are implemented:
 
 | Bit | Name | Meaning |
 |:---:|:---|:---|
 | 0 | `CF` | Carry flag |
 | 2 | `PF` | Parity flag |
-| 4 | `AF` | Auxiliary carry flag |
 | 6 | `ZF` | Zero flag |
 | 7 | `SF` | Sign flag |
-| 10 | `DF` | Direction flag |
 | 11 | `OF` | Overflow flag |
 
-All other bits are reserved and read as zero. Writes through `POPFD`
-ignore them. The flag positions are retained for continuity with the
-programmer's model of the 80386; unused statuses from the 80386 are not
-defined. No system control flag is implemented in this edition.
+All other bits are reserved and read as zero. Writes to them are ignored.
+The auxiliary carry flag `AF` and direction flag `DF` of revision 0.1.0 are
+removed. The defined flag mask is:
+
+```text
+DEFINED_FLAGS_MASK = 000008C5H
+```
 
 The status flags summarize the last result as defined in
 [Flag-Setting Rules](appendix-a-flag-rules.md#flag-setting-rules):
 
 - `CF` records an unsigned carry or borrow, or the bit rotated or shifted
-  out by a rotate or shift.
+  out.
 - `PF` is set when the low eight bits of the result contain an even number
   of one bits.
-- `AF` records carry out of, or borrow into, bit 3 of an arithmetic result.
 - `ZF` is set when the result is zero.
 - `SF` is a copy of the most significant bit of the result (bit 7 for a
   byte operation and bit 31 for a dword operation).
-- `DF` selects the pointer update direction for string instructions:
-  `DF = 0` increments, and `DF = 1` decrements.
 - `OF` records signed arithmetic overflow or the defined single-bit
   shift/rotate overflow condition.
 
-`DF` is not modified by arithmetic or logical instructions. Conversely,
-`CF`, `PF`, `AF`, `ZF`, `SF`, and `OF` are not modified merely by changing
-`DF`. An instruction's *Flags Affected* section is authoritative for the
-flags it changes.
+### Explicit access to EFLAGS
 
-This edition defines every flag result. If an instruction leaves a flag
-unchanged, it retains its previous value; if it clears or sets a flag,
-the specified value is observable. There are no undefined flag outputs.
+EFLAGS is accessed explicitly only through these instructions:
+
+| Instruction | Effect |
+|:---|:---|
+| `CLF mask` | Clear each defined flag whose mask bit is one |
+| `STF mask` | Set each defined flag whose mask bit is one |
+| `RVF mask` | Reverse each defined flag whose mask bit is one |
+| `MOV r32, EFLAGS` | Copy EFLAGS into a general register |
+| `MOV EFLAGS, r32` | Load defined flags from a general register |
+| `MOV EFLAGS, imm32` | Load defined flags from an immediate dword |
+
+The mask of `CLF`, `STF`, and `RVF` may be a dword register or an
+immediate dword. Only bits selected by `mask AND 000008C5H` take part in
+the operation. For example:
+
+```text
+CLF 1          ; clear CF
+STF 800H       ; set OF
+RVF 1          ; complement CF
+```
+
+The `MOV` forms do not update flags as a side effect of moving data.
+`MOV r32, EFLAGS` and all ordinary `MOV` forms leave EFLAGS unchanged. In
+`MOV EFLAGS, r32` and `MOV EFLAGS, imm32`, EFLAGS receives the defined bits
+of the source value and the operation does not compute or overwrite any
+other flags. `CLF`, `STF`, and `RVF` change only the flags selected by
+their mask; they do not perform ordinary arithmetic flag updates.
+
+The ordinary arithmetic, comparison, bit, shift, multiply, divide, and
+exchange instructions continue to update the relevant condition flags
+automatically. `ADC` and `SBB` continue to use `CF` as a carry or borrow
+input, and the optional predicate prefix and other conditional behaviors
+test the current EFLAGS value. These automatic effects are part of the
+semantics of those instructions, not additional explicit flag instructions.
 
 ## Stack
 
 The stack is a full-descending stack in the flat virtual address space.
-`ESP` points to the lowest-addressed dword currently on the stack.
-`PUSH` subtracts four from `ESP` and stores a dword at the new address;
-`POP` reads a dword at the old `ESP` and then adds four. Stack operations
-wrap `ESP` modulo 2^32 as ordinary 32-bit address arithmetic; the memory
-access itself is still subject to the multi-byte boundary and paging rules
-above. There is no stack segment and therefore no stack-segment limit or
-stack-selector state.
+`r2/rSP` points to the lowest-addressed dword currently on the stack.
+`PUSH` subtracts four from `r2` and stores a dword at the new address;
+`POP` reads a dword at the old `r2` and then adds four. Stack operations
+wrap `r2` modulo 2^32 as ordinary 32-bit address arithmetic; the memory
+access itself is still subject to the multi-byte boundary, alignment, and
+paging rules above.
 
-Only dword stack operands exist. A byte value can be placed on the stack
-by extending it in software to a dword before `PUSH`. The calling
-convention that decides argument order, register preservation, and stack
-alignment is software-defined and is not part of this architecture.
+Only dword stack operands exist. A byte value can be placed on the stack by
+extending it in software to a dword before `PUSH`. The calling convention
+that decides argument order, register preservation, and stack alignment is
+software-defined and is not part of this architecture.
 
 `CALL` pushes the 32-bit address of the following instruction; this is a
-near call only. Far calls, far returns, call gates, and privilege
-transitions on call are not part of the base architecture. `RET imm32`
-adds an unsigned immediate to `ESP` after removing the return address, so
-it can release caller-pushed dwords.
+near call only. `RET` removes the return address, and `RET imm32` adds an
+unsigned 32-bit immediate to `r2` after the pop. There are no far calls,
+far returns, call gates, segment selectors, or hardware stack-switch
+facilities. There is no `PUSHAD`, `POPAD`, `PUSHFD`, `POPFD`, `LEAVE`, or
+`ENTER` instruction. Use ordinary `MOV`, `PUSH`, and `POP` sequences for
+multi-register or flag save/restore operations.
 
-`PUSHAD`, `POPAD`, and `LEAVE` define explicit multi-register stack rules.
-Their exact operation, including the saved original `ESP` slot and the
-order of updates, is specified in their instruction entries.
+## Predicate execution
+
+Every instruction can be preceded by at most one predicate prefix. The
+prefix supplies a condition code from the table in
+[Instruction Encoding](03-instruction-encoding.md#condition-codes). The
+instruction executes normally when the condition is true. When it is false,
+the whole instruction is architecturally a no-op: no register, flag, or
+memory content changes, no stack pointer is updated, and no data-dependent
+exception is raised.
+
+The predicate depends on the EFLAGS value before the instruction. The
+instruction's own flag result, a new value loaded into EFLAGS, or a stack
+pointer update is visible only after the predicate has been evaluated. The
+prefix applies to exactly one following instruction. It is not a separate
+instruction and has no mnemonic of its own.
+
+## Memory ordering and atomic operations
+
+The base architecture is sequentially consistent for ordinary data reads,
+ordinary data writes, and the locked memory form of `CMPXCHG`. All observed
+data accesses MUST be consistent with a single total order that respects
+the program order of each execution context. A memory-destination
+`CMPXCHG` is one atomic read-modify-write event in that order; no observer
+can see the comparison, destination update, or expected-register update as
+a partially completed memory state.
+
+The memory destination of `CMPXCHG` MUST be a naturally aligned dword; a
+misaligned locked access raises `#GP`. A register destination has no shared
+memory effect and no alignment restriction. The complete operation is
+all-or-nothing with respect to faults: a page fault, alignment fault,
+invalid encoding, or false predicate cannot leave a partially completed
+locked access.
+
+No instruction in this revision provides weaker or stronger alternatives
+to the locked memory `CMPXCHG`: there is no unlocked memory form, no
+`LOCK` prefix, and no separate fence or load-linked/store-conditional
+primitive. The ordering rules above are the complete base memory-ordering
+commitment.
 
 ## Exceptions and faults
 
-The base instructions can produce three synchronous exceptions:
+The base instructions can produce four synchronous exceptions:
 
 | Name | Vector | Cause |
 |:---|:---:|:---|
-| `#DE` | 0 | Division error from `DIV` or `IDIV` |
+| `#DE` | 0 | Division or remainder error |
 | `#UD` | 6 | Invalid or reserved opcode or encoding |
+| `#GP` | 13 | Misaligned locked memory `CMPXCHG` |
 | `#PF` | 14 | Page fault on an instruction fetch or data access |
 
-An exception caused by a base instruction is a fault: `EIP` in the saved
-context identifies the instruction that raised it. If a non-string
-instruction raises `#UD`, `#DE`, or `#PF` while executing, all
-architectural register state, flags, and memory state remain as they were
-before that instruction. For a string instruction, the restart state is
-defined in [String Operations](04-instruction-set-overview.md#string-operations). A `#PF` raised on
-fetching the next instruction after a completed branch, call, or return
-does not undo that completed transfer; the saved `EIP` is the new target.
+An exception caused by an executing base instruction is a fault: `EIP` in
+the saved context identifies the instruction or prefix that raised it. If
+a non-control instruction faults, all architectural register state, flags,
+and memory state remain as they were before that instruction. For a
+predicated instruction whose predicate is false, a would-be data exception
+from the skipped instruction does not occur; invalid encoding and
+instruction-fetch faults still take precedence.
 
 The saved context layout, handler lookup, gate format, and method of
 returning from an exception are part of the system-programming interface.
-No program can resume after an exception using only instructions in this
-edition. `#DE` and `#UD` leave all flags unchanged because the faulting
-instruction does not complete. A successful `DIV` or `IDIV` clears the
-status flags as listed in its entry.
-
-Asynchronous interrupts, single-step traps, debug exceptions, and
-privilege violations are not produced or delivered by the base
-instructions. Their definitions belong to later volumes. The absence of
-an interrupt-enable flag from `EFLAGS` in this edition reflects that
-boundary.
+Asynchronous interrupts, debug exceptions, and privilege violations are
+not produced by base instructions in this edition.
 
 ## Deterministic execution
 
@@ -270,7 +353,7 @@ For a given architectural state and a defined instruction encoding, the
 architectural result of a base instruction is fully determined. This
 includes the result when a shift or rotate count is zero or larger than
 the operand width, when a bit-scan source is zero, when a bit index is
-greater than 31, when `POP` names `ESP`, and when effective-address or
+greater than 31, when `POP` names `r2`, and when effective-address or
 stack arithmetic wraps. The relevant entry defines each case.
 
 The implementation is free to use any translation, caching, prefetching,

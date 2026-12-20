@@ -1,9 +1,41 @@
 # Appendix A — Flag-Setting Rules {#flag-setting-rules}
 
 This appendix defines the flag calculations referenced by the instruction
-entries. All results are architectural. NeoCISC32 has no undefined flag
-outputs; an entry that says a flag is unchanged means that it retains its
-previous value.
+entries. All results are architectural. Revision 0.2.0 has no undefined
+flag outputs; an entry that says a flag is unchanged means that it retains
+its previous value.
+
+## Register and mask
+
+`EFLAGS` is an independent 32-bit register. Its defined bits are:
+
+| Bit | Flag |
+|:---:|:---|
+| 0 | `CF` |
+| 2 | `PF` |
+| 6 | `ZF` |
+| 7 | `SF` |
+| 11 | `OF` |
+
+All other bits are reserved, read as zero, and ignore writes. The mask of
+defined flags is:
+
+```text
+DEFINED_FLAGS_MASK = 000008C5H
+```
+
+`CLF mask`, `STF mask`, and `RVF mask` apply only `mask AND
+DEFINED_FLAGS_MASK`:
+
+```text
+CLF:  EFLAGS ← EFLAGS AND NOT (mask AND 000008C5H)
+STF:  EFLAGS ← EFLAGS OR       (mask AND 000008C5H)
+RVF:  EFLAGS ← EFLAGS XOR      (mask AND 000008C5H)
+```
+
+`MOV EFLAGS, r32` and `MOV EFLAGS, imm32` replace EFLAGS with
+`source AND 000008C5H` and perform no automatic flag update.
+`MOV r32, EFLAGS` reads the defined bits and zero-extends them to 32 bits.
 
 ## Notation and common predicates
 
@@ -16,7 +48,7 @@ SignBit(x)        = Bit(x, N−1)
 SignedN(x)        = x interpreted as an N-bit two's-complement integer
 Signed8(x)        = x AND FFH, interpreted as an 8-bit two's-complement integer
 Signed32(x)       = x, interpreted as a 32-bit two's-complement integer
-Signed64(x)       = x interpreted as a 64-bit two's-complement value
+Signed64(x)       = x interpreted as a 64-bit two's-complement integer
 Widen32to64(s)    = sign-extend a signed 32-bit integer s to a signed 64-bit integer
 EvenParity(b)     = 1 if the number of one bits in b is even, otherwise 0
 ```
@@ -24,27 +56,24 @@ EvenParity(b)     = 1 if the number of one bits in b is even, otherwise 0
 The operation blocks also use these helper functions:
 
 - `Bit(x, i)` returns bit `i` of `x`, with bit 0 the least significant bit.
-  `MostSignificantBit(x)` means `Bit(x, N−1)`, and
-  `LeastSignificantBit(x)` means `Bit(x, 0)`.
-- `Width` is the operand width `N`, and `WidthMask` is `2^N − 1`.
-- `LowWidth(x)` is `AL` for a byte operation and `EAX` for a dword
-  operation, as named in the relevant string entry.
+  `MostSignificantBit(x)` is `Bit(x, N−1)`, and
+  `LeastSignificantBit(x)` is `Bit(x, 0)`.
+- `Width` is `N`; `WidthMask` is `2^N − 1`.
 - `Low32(x)`, `High32(x)`, and `Low64(x)` select bits 31:0, 63:32, and
-  63:0 of a wider intermediate value. `ZeroExtend32(x)` and
-  `ZeroExtend64(x)` zero-pad a value to 32 or 64 bits.
+  63:0 of a wider intermediate value. `ZeroExtend32(x)` and `ZeroExtend64(x)`
+  zero-pad a value to 32 or 64 bits.
 - `SignExtensionOf(bit)` produces a 32-bit value all of whose bits equal
   `bit`. `SignExtend8(x)` and `SignExtend32(x)` are defined in
   [Instruction Encoding](03-instruction-encoding.md#instruction-encoding).
-- `CountSource` is `CL` or the immediate byte supplied to a shift or
-  rotate before the `AND 31` mask.
+- `CountSource` is the immediate byte or the low byte of the register
+  named by `rXL` in a shift or rotate; the result is masked with `AND 31`.
 - `Read32(address)` and `Write32(address, value)` read or write the dword
-  at a virtual address. `memW[address]` denotes the byte or dword of
-  width `W` at that address.
+  at a virtual address. `memW[address]` denotes a byte or dword of width
+  `W` at that address.
 
 `PF` is always `EvenParity(LowByte(result))`. The sign flag `SF` is always
 `Bit(result, N−1)` for an N-bit result. The zero flag `ZF` is always
-`(result = 0)` for an N-bit result. These definitions apply whenever an
-entry says that `PF`, `SF`, or `ZF` is set from the result.
+`(result = 0)` for an N-bit result.
 
 ## Addition flags
 
@@ -55,7 +84,6 @@ rule, by `INC`. It returns:
 full   = a + b + cin;             (* ordinary nonnegative integer sum *)
 result = full MOD M;              (* N-bit result stored in DEST *)
 CF     = 1 if full ≥ M else 0;
-AF     = 1 if (a MOD 16) + (b MOD 16) + cin ≥ 16 else 0;
 OF     = 1 if SignedN(a) + SignedN(b) + cin
              < −2^(N−1) OR > 2^(N−1)−1 else 0;
 PF     = EvenParity(LowByte(result));
@@ -63,10 +91,11 @@ ZF     = (result = 0);
 SF     = SignBit(result);
 ```
 
-Here `SignedN(x)` interprets the N-bit bit pattern as a two's-complement
+`SignedN(x)` interprets the N-bit bit pattern as a two's-complement
 integer. `cin` is zero for `ADD`; it is the old `CF` for `ADC`. For `INC`,
-the input is `ADD_FLAGS(DEST, 1, 0)` and `CF` is left unchanged instead
-of being assigned from `full`.
+the input is `ADD_FLAGS(DEST, 1, 0)` and `CF` is left unchanged instead of
+being assigned from `full`. There is no auxiliary carry flag `AF` and no
+half-carry calculation.
 
 Examples: adding `7FH` and `01H` in a byte produces `80H`, sets `CF = 0`,
 sets `OF = 1` (127 + 1 overflows signed 8-bit), clears `ZF`, and sets
@@ -82,7 +111,6 @@ by `DEC` and `NEG`. It returns:
 full   = a − b − bin;             (* ordinary integer difference *)
 result = full MOD M;              (* N-bit result stored only by non-CMP *)
 CF     = 1 if a < b + bin else 0; (* unsigned comparison *)
-AF     = 1 if (a MOD 16) < (b MOD 16) + bin else 0;
 OF     = 1 if SignedN(a) − SignedN(b) − bin
              < −2^(N−1) OR > 2^(N−1)−1 else 0;
 PF     = EvenParity(LowByte(result));
@@ -94,13 +122,11 @@ SF     = SignBit(result);
 `SBB`. `CMP` discards `result` but assigns all other outputs. For `DEC`,
 the input is `SUB_FLAGS(DEST, 1, 0)` and `CF` is not assigned. For `NEG`,
 the input is `SUB_FLAGS(0, DEST, 0)`, so `CF` is one exactly when the
-original operand is nonzero and `OF` is one exactly when negation
-produces the most negative value of the width.
+original operand is nonzero and `OF` is one exactly when negation produces
+the most negative value of the width.
 
 `CF` is the unsigned borrow out of the operation. The signed overflow
-condition can be recognized equivalently as the xor of the operands'
-sign relationship with the result sign, as implied by the range equation
-above.
+condition is the range condition shown above. There is no `AF` output.
 
 ## Logical flags
 
@@ -108,83 +134,87 @@ For `AND`, `OR`, `XOR`, and `TEST`:
 
 ```text
 result = DEST AND SRC;            (* or OR/XOR; TEST uses AND *)
-CF = 0;  OF = 0;  AF = 0;
+CF = 0;  OF = 0;
 PF = EvenParity(LowByte(result));
 ZF = (result = 0);
 SF = SignBit(result);
 ```
 
 `TEST` computes the same values from its AND result and writes no result
-to a register or memory. Logical instructions always clear `AF` in this
-architecture; it is not left undefined.
+to a register or memory. Logical instructions clear `CF` and `OF`; no
+auxiliary carry flag exists.
 
 ## Multiplication flags
 
-The arithmetic and flag result depends on the `IMUL` form.
+The arithmetic and flag result depends on the instruction and whether it
+returns the low or high half of the 64-bit product.
 
 | Form | Status flags |
 |:---|:---|
-| `MUL r/m32` | `CF = OF = (EDX ≠ 0)`; `SF = EAX[31]`; `ZF = (EAX = 0)`; `PF = EvenParity(LowByte(EAX))`; `AF = 0` |
-| One-operand `IMUL r/m32` | `CF = OF = (EDX ≠ (FFFFFFFFH if EAX[31]=1 else 00000000H))`; `SF = EAX[31]`; `ZF = (EAX = 0)`; `PF = EvenParity(LowByte(EAX))`; `AF = 0` |
-| Two- or three-operand `IMUL` | `CF = OF = 1` if the full signed product cannot be represented in the 32-bit destination, else 0; `SF = DEST[31]`; `ZF = (DEST = 0)`; `PF = EvenParity(LowByte(DEST))`; `AF = 0` |
+| `MUL r32, r/m32` | `CF = OF = (High32(full product) ≠ 0)`; `PF`, `ZF`, and `SF` from the low dword result |
+| `IMUL` low-dword forms | `CF = OF = 1` if the full signed product is not the sign extension of the low dword result, else 0; `PF`, `ZF`, and `SF` from the low dword result |
+| `MULH r32, r/m32` | `CF = 0`, `OF = 0`; `PF`, `ZF`, and `SF` from the high dword result |
+| `IMULH r32, r/m32` | `CF = 0`, `OF = 0`; `PF`, `ZF`, and `SF` from the high dword result |
 
-For the one-operand signed form, the high half is a proper sign extension
-of the low half exactly when `EDX = FFFFFFFFH` for a negative `EAX` or
-`EDX = 00000000H` for a nonnegative `EAX`. In the two- and three-operand
-forms, the full product is compared against the signed 64-bit extension
-of the truncated dword result. The low dwords are written to `EDX:EAX` or
-the destination regardless of whether `CF` and `OF` report overflow.
+The low-half instructions compute the full 64-bit product internally for
+their overflow flags and return the low dword. The high-half instructions
+return the high dword and have no additional overflow signal. Each product
+uses its two explicit operands; there is no accumulator or high-half
+register.
 
-## Division flags
+## Division and remainder flags
 
-On a successful `DIV` or `IDIV`, all six status flags are cleared:
+On a successful `DIV`, `REM`, `IDIV`, or `IREM`, all five condition flags
+are cleared:
 
 ```text
-CF = 0;  PF = 0;  AF = 0;  ZF = 0;  SF = 0;  OF = 0;
+CF = 0;  PF = 0;  ZF = 0;  SF = 0;  OF = 0;
 ```
 
-On `#DE`, no flag is changed because the instruction has no completed
-result. The division result itself is defined in the `DIV` and `IDIV`
-entries. `DIV` raises `#DE` when the divisor is zero or the unsigned
-quotient exceeds `FFFFFFFFH`; `IDIV` raises `#DE` when the divisor is
-zero or the signed quotient lies outside `[−2^31, 2^31−1]`.
+On `#DE`, no flag changes because the instruction has no completed result.
+
+- `DIV` raises `#DE` when the divisor is zero. Its unsigned 32-bit
+  quotient always fits in a dword.
+- `REM` raises `#DE` when the divisor is zero.
+- `IDIV` raises `#DE` when the divisor is zero or the signed quotient lies
+  outside `[−2^31, 2^31−1]`.
+- `IREM` raises `#DE` when the divisor is zero. It does not raise a
+  quotient-overflow exception; `INT_MIN IREM −1` returns remainder zero.
 
 ## Shift and rotate flags
 
-The shift and rotate count is always the source (`CL` or `imm8`) reduced
-to its low five bits: `count = source AND 31`. If `count = 0`, the
+The shift and rotate count source is either an 8-bit immediate (`imm8`) or
+the low byte of an explicit register (`rXL`). The value is always reduced
+to its low five bits: `count = CountSource AND 31`. If `count = 0`, the
 destination is unchanged and no flag is changed.
 
 For `SHL`/`SAL`, `SHR`, and `SAR` with nonzero count:
 
-- `CF` is the last bit shifted out of the most or least significant end
-  as appropriate. The iterative operation in each entry defines the
-  result for counts larger than the width as well.
-- `PF`, `ZF`, and `SF` describe the final result (for `SHR`, `SF` is zero;
-  for `SAR`, `SF` equals the original sign).
-- `AF` is cleared.
+- `CF` is the last bit shifted out at the appropriate end. The iterative
+  operation in the entry defines counts larger than the width as well.
+- `PF`, `ZF`, and `SF` describe the final result (`SHR` always has `SF = 0`;
+  `SAR` has `SF` equal to the original sign).
 - `OF` is defined for every count: for count one, `SHL` uses
-  `MSB(result) XOR CF`, `SHR` uses the original `MSB`, and `SAR` uses
-  zero. For any larger nonzero count, `OF` is zero.
+  `MSB(result) XOR CF`, `SHR` uses the original `MSB`, and `SAR` uses zero.
+  For any larger nonzero count, `OF` is zero.
 
-For `ROL`, `ROR`, `RCL`, and `RCR` with nonzero count:
+For `ROL` and `ROR` with nonzero count:
 
-- `CF` is the final bit rotated out of the destination for `ROL`/`ROR`,
-  or the final carry bit for the through-carry forms.
+- `CF` is the final bit rotated out of the destination.
 - `OF` is defined for every count: for count one it is the single-bit
   rotate rule in the entry; for any larger nonzero count it is zero.
-- `AF`, `SF`, `ZF`, and `PF` are never changed by a rotate.
+- `PF`, `ZF`, and `SF` are never changed by a rotate.
 
-The exact shift/rotate operations and all special cases for count zero or
-counts at least as large as the operand width are in the respective
-instruction entries. No shift or rotate result is undefined.
+There is no `AF` update and no rotate-through-carry instruction. The count
+source is read before the destination is written, so a count register may
+alias the destination.
 
 ## Bit-test and bit-scan flags
 
 For `BT`, `BTS`, `BTR`, and `BTC`:
 
 - `CF` receives the selected old bit.
-- `OF`, `SF`, `AF`, and `PF` are cleared.
+- `OF`, `SF`, and `PF` are cleared.
 - `ZF` is unchanged.
 
 For `BSF` and `BSR`:
@@ -192,7 +222,15 @@ For `BSF` and `BSR`:
 - `ZF = 1` and the destination is unchanged when the source is zero.
 - `ZF = 0` and the destination receives the bit index when the source is
   nonzero.
-- `CF`, `PF`, `AF`, `SF`, and `OF` are unchanged.
+- `CF`, `PF`, and `SF` are unchanged.
+
+## `CMPXCHG` flags
+
+`CMPXCHG` writes `CF`, `PF`, `ZF`, `SF`, and `OF` from
+`SUB_FLAGS(old_expected, old_DEST, 0)`, where `old_expected` is the old
+value of `rExpected` and `old_DEST` is the old destination value. The `ZF`
+result is therefore one exactly on a successful exchange. All operands are
+read before any write.
 
 ## Summary table
 
@@ -200,21 +238,23 @@ In this table, `A` means affected according to the rules in this appendix
 or the instruction entry, `0` means cleared, and `—` means unchanged.
 Every affected output is defined.
 
-| Instruction(s) | CF | PF | AF | ZF | SF | OF |
-|:---|:---:|:---:|:---:|:---:|:---:|:---:|
-| `ADD`, `ADC`, `SUB`, `SBB`, `CMP`, `NEG` | A | A | A | A | A | A |
-| `INC`, `DEC` | — | A | A | A | A | A |
-| `AND`, `OR`, `XOR`, `TEST` | 0 | A | 0 | A | A | 0 |
-| `MUL`, `IMUL` (all forms) | A | A | 0 | A | A | A |
-| `DIV`, `IDIV` (success) | 0 | 0 | 0 | 0 | 0 | 0 |
-| `SHL`/`SAL`, `SHR`, `SAR` (count ≠ 0) | A | A | 0 | A | A | A |
-| `ROL`, `ROR`, `RCL`, `RCR` (count ≠ 0) | A | — | — | — | — | A |
-| `BT`, `BTS`, `BTR`, `BTC` | A | 0 | 0 | — | 0 | 0 |
-| `BSF`, `BSR` | — | — | — | A | — | — |
-| `POPFD` | A | A | A | A | A | A |
-| `CLC`, `STC`, `CMC` | A | — | — | — | — | — |
+| Instruction(s) | CF | PF | ZF | SF | OF |
+|:---|:---:|:---:|:---:|:---:|:---:|
+| `ADD`, `ADC`, `SUB`, `SBB`, `CMP`, `NEG` | A | A | A | A | A |
+| `INC`, `DEC` | — | A | A | A | A |
+| `AND`, `OR`, `XOR`, `TEST` | 0 | A | A | A | 0 |
+| `MUL`, `IMUL` (low dword) | A | A | A | A | A |
+| `MULH`, `IMULH` (high dword) | 0 | A | A | A | 0 |
+| `DIV`, `REM`, `IDIV`, `IREM` (success) | 0 | 0 | 0 | 0 | 0 |
+| `SHL`/`SAL`, `SHR`, `SAR` (count ≠ 0) | A | A | A | A | A |
+| `ROL`, `ROR` (count ≠ 0) | A | — | — | — | A |
+| `BT`, `BTS`, `BTR`, `BTC` | A | 0 | — | 0 | 0 |
+| `BSF`, `BSR` | — | — | A | — | — |
+| `CMPXCHG` | A | A | A | A | A |
+| `CLF`, `STF`, `RVF` | mask | mask | mask | mask | mask |
+| `MOV EFLAGS, r32` / `MOV EFLAGS, imm32` | data | data | data | data | data |
 
-`DF` is changed only by `CLD` (cleared), `STD` (set), and `POPFD` (loaded
-from bit 10 of the popped dword). `PUSHFD` and every other instruction in
-this edition leave `DF` unchanged. No instruction in the base integer
-set has an undefined flag result.
+`MOV r32, EFLAGS` leaves flags unchanged. For `CLF`, `STF`, and `RVF`,
+`mask` means only the defined bits selected by the operand mask are
+affected. All other instructions leave all status flags unchanged unless
+their own entry states otherwise.

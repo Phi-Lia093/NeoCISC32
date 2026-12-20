@@ -1,16 +1,11 @@
 # Instruction Encoding
 
 NeoCISC32 instructions are variable-length and byte-aligned. An instruction
-consists of one opcode byte followed by zero or more fields selected by
-that opcode. There are no prefixes. The fields after the opcode provide a
-register or memory operand, an effective-address extension, and at most one
-immediate or relative displacement.
-
-The clean-sheet encoding is designed for regular, bounded decoding. Width
-and operation are properties of the opcode, every register selector is
-three bits, and the effective-address mechanism has one form for all
-32-bit addressing. The format preserves the programmer's experience of
-80386 syntax without preserving 80386 machine-code values.
+may begin with one predicate prefix, followed by an opcode byte, a mandatory
+register-extension byte for opcodes that use ModR/M, and optional address
+and immediate fields. There are no segment overrides, operand-size
+overrides, address-size overrides, lock prefixes, repeat prefixes, or
+prefix chains.
 
 ## Instruction format
 
@@ -18,133 +13,237 @@ The general layout, in memory order, is:
 
 | Field | Size | Presence |
 |:---|:---:|:---|
+| Predicate prefix | 8 bits | Optional; at most one |
 | Opcode | 8 bits | Always |
+| RX | 8 bits | Mandatory for every opcode that uses ModR/M |
+| R3 | 8 bits | Present only for `CMPXCHG` (opcode `4AH`) |
 | ModR/M | 8 bits | When defined by the opcode |
-| SIB | 8 bits | When ModR/M `mod ≠ 11` and `r/m = 100` |
+| SIB | 8 bits | When ModR/M has `mod ≠ 11` and `r/m = 100` |
 | Displacement | 0, 8, or 32 bits | Selected by ModR/M `mod` and `r/m` |
 | Immediate | 0, 8, or 32 bits | Fixed by the opcode and its form |
 
 The displacement precedes the immediate. All fields wider than one byte
 are little-endian. A sign-extended 8-bit field is widened before it is
-used as a 32-bit value. An 8-bit immediate used by an 8-bit operation is
-used directly as eight bits.
+used as a 32-bit value.
 
-The field sizes are architectural, not implementation alignment. An
-implementation MUST accept every instruction placed at any byte address,
-including one crossing a page boundary, subject to instruction-fetch
-paging. The maximum instruction length is 11 bytes:
-1 opcode + 1 ModR/M + 1 SIB + 4 displacement + 4 immediate.
+The maximum instruction length is 13 bytes:
 
-Two forms use a different tail and are fully specified by their
-instruction entries:
+```text
+1 prefix + 1 opcode + 1 RX + 1 ModR/M + 1 SIB + 4 displacement + 4 immediate
+```
 
-- A **relative control-transfer** instruction carries a 32-bit
-  two's-complement displacement immediately after its opcode.
-- The **string-group** opcode `AAH` is followed by one string-control byte
-  (`SCB`), which selects the operation, width, and repeat mode.
-- `BSWAP` places its three-bit register code in the low three bits of its
-  opcode byte and has no ModR/M field.
+A `CMPXCHG` form has an R3 byte instead of an immediate and a maximum
+length of 10 bytes. An implementation MUST accept every instruction placed
+at any byte address, including one crossing a page boundary, subject to
+instruction-fetch paging.
 
-An unassigned opcode, an unassigned ModR/M `reg` extension, an illegal
-ModR/M or SIB form, or an illegal string-control byte raises `#UD` before
-any architectural state is changed. Software MUST NOT execute reserved
-encodings.
+An unassigned opcode, a reserved ModR/M `reg` extension, an illegal
+ModR/M or SIB form, a nonzero reserved RX or R3 field, or a second
+predicate prefix raises `#UD` before any architectural state is changed.
+Software MUST NOT execute reserved encodings.
 
-## Integer byte order
+## Predicate prefix
 
-Instructions are fetched from increasing addresses. Within a field, the
-lowest-addressed byte is the least significant. For example, a 32-bit
-immediate whose value is `11223344H` appears in memory as the four bytes
-`44 33 22 11`.
+A predicate prefix is one byte with the form:
 
-Memory data follows the same convention: a dword at address `A` has its
-least significant byte at `A`, then the next byte at `A + 1`, and so on.
-The `rel32`, `disp32`, and `imm32` field names always denote this
-little-endian representation.
+```text
+bits 7..4   bits 3..0
+  1111        cccc
+```
+
+The high nibble `1111` is the indicator. The low nibble is one of the
+sixteen condition codes in [Condition Codes](#condition-codes). The prefix
+byte is therefore `F0H + cc`:
+
+| `cc` | Prefix | Condition | `cc` | Prefix | Condition |
+|:---:|:---:|:---|:---:|:---:|:---|
+| 0 | `F0` | `O` | 8 | `F8` | `S` |
+| 1 | `F1` | `NO` | 9 | `F9` | `NS` |
+| 2 | `F2` | `B` | A | `FA` | `P` |
+| 3 | `F3` | `AE` | B | `FB` | `NP` |
+| 4 | `F4` | `E` | C | `FC` | `L` |
+| 5 | `F5` | `NE` | D | `FD` | `GE` |
+| 6 | `F6` | `BE` | E | `FE` | `LE` |
+| 7 | `F7` | `A` | F | `FF` | `G` |
+
+Every byte from `F0H` through `FFH` is a predicate prefix and is not a
+primary opcode. A prefix applies to exactly the next instruction, including
+that instruction's opcode, RX, R3, address fields, and immediates. It is
+part of the instruction length and is included when computing the address
+of the following instruction.
+
+The predicate is evaluated from the EFLAGS value present before the
+instruction. If the condition is true, the instruction executes normally.
+If the condition is false, the complete instruction is architecturally a
+NOP:
+
+- no general register or `EFLAGS` bit changes;
+- no memory location, stack pointer `r2/rSP`, or `EIP` target is changed by
+  the skipped operation beyond normal sequential advancement of `EIP`;
+- no memory operand is accessed and no data-dependent exception (`#DE`,
+  `#GP`, or `#PF`) is raised by the skipped operation;
+- `#UD` for a reserved opcode or illegal encoding is still raised because
+  the instruction must be decoded to determine its length;
+- an instruction-fetch `#PF` can still occur on any byte that must be
+  fetched.
+
+The assembler-level notation used in this manual is:
+
+```text
+PRED cc instruction
+```
+
+For example, `PRED NE JMP target` means "jump if not equal". The `PRED`
+word is documentation syntax, not an opcode. The prefix does not create a
+new instruction family. There are no `Jcc`, `SETcc`, or `CMOVcc` opcode
+families.
+
+A prefix followed by another byte `F0H`–`FFH` is a second prefix, not an
+instruction, and raises `#UD`. A prefix with no following complete
+instruction raises `#UD`, unless instruction fetching itself raises `#PF`.
+
+## RX register-extension byte
+
+The RX byte follows the opcode and precedes R3 (when present), ModR/M, SIB,
+and displacement:
+
+| Bits | Field | Meaning |
+|:---:|:---|:---|
+| 7:6 | `R` | High two bits of the `reg` selector |
+| 5:4 | `X` | High two bits of the `index` selector |
+| 3:2 | `B` | High two bits of the base or register-direct `r/m` selector |
+| 1:0 | Reserved | MUST be `00` |
+
+A five-bit register code is formed as:
+
+```text
+reg    = (RX.R << 3) | ModR/M.reg
+index  = (RX.X << 3) | SIB.index
+base   = (RX.B << 3) | base-low-three-bits
+r/mreg = (RX.B << 3) | ModR/M.r/m       (* when mod = 11 *)
+```
+
+The low three bits remain in ModR/M or SIB. RX is never optional for an
+opcode that uses ModR/M, and it is never present for an opcode that does
+not. A nonzero reserved field, a nonzero unused extension field, or a
+nonzero `R` when `ModR/M.reg` is an opcode extension raises `#UD`.
+
+With RX, any five-bit code from 0 through 31 can name a general register
+in every live selector position. RX does not name `EIP` or `EFLAGS`.
+
+## R3 third-register byte
+
+`CMPXCHG` needs three general-register operands: a memory or register
+destination, an expected-value register, and a replacement register. Its
+format is:
+
+```text
+[prefix] 4A RX R3 ModR/M [SIB] [disp]
+```
+
+R3 contains the expected-value register:
+
+| Bits | Field | Meaning |
+|:---:|:---|:---|
+| 7:5 | Reserved | MUST be `000` |
+| 4:0 | `expected` | Full five-bit register code of `rExpected` |
+
+In the following ModR/M byte, `reg` names the replacement register
+`rNew` and the `r/m` field names the destination. `RX.R` extends `rNew`,
+and `RX.B` extends a register-direct destination or the effective-address
+base. No other opcode in this revision has an R3 byte.
 
 ## ModR/M byte
 
-Most instructions with one or two register/memory operands are followed by
-a ModR/M byte. Its fields are:
+Most instructions with one or two register or memory operands are followed
+by a ModR/M byte. Its fields are:
 
 | Bits | Field | Width | Meaning |
 |:---:|:---|:---:|:---|
-| 7:6 | `mod` | 2 | Selects register-direct or memory addressing and displacement size |
-| 5:3 | `reg` | 3 | A register operand (the `reg` operand), an opcode extension, or a reserved selector |
-| 2:0 | `r/m` | 3 | A register operand, a memory form, or the SIB escape |
+| 7:6 | `mod` | 2 | Register-direct or memory addressing and displacement size |
+| 5:3 | `reg` | 3 | Low three bits of a register operand, an opcode extension, or a reserved field |
+| 2:0 | `r/m` | 3 | Low three bits of a register operand, a memory form, or the SIB escape |
 
-The opcode definition determines whether `reg` selects a register or
-extends the operation. The notation `/digit` means that `reg` is an opcode
-extension with the given value. The notation `/r` means that `reg` is a
-register operand. A reserved `reg` value named `/0` MUST be zero; every
-other value raises `#UD`.
+The opcode determines whether `reg` is a register or an opcode extension.
+The notation `/digit` means that `reg` is an opcode extension with the
+given low three-bit value. The notation `/r` means that `reg` is a
+register operand. A reserved `reg` value written `/0` MUST be zero; every
+other value raises `#UD`. `RX.R` MUST be zero whenever `reg` is an opcode
+extension or reserved field.
 
-When `mod = 11`, the `r/m` field selects a register directly. For a byte
-operation it selects a low-byte alias from the table in
-[General-Purpose Registers](02-programming-model.md#general-purpose-registers); for a dword
-operation it selects the full register.
+When `mod = 11`, `r/m` selects a register directly. The full code is
+`(RX.B << 3) | r/m`. For a byte operation it selects a low-byte alias
+`rXL`; for a dword operation it selects the full register `rX`.
 
-For `mod ≠ 11`, `r/m` selects one of the memory forms:
+For `mod ≠ 11`, the table shows the low-three-bit address forms for
+`RX.B = 00`. With `RX.B = b`, replace `rN` in a base position by
+`r(8b + N)`:
 
-| `mod` | `r/m = 000` | `001` | `010` | `011` | `100` | `101` | `110` | `111` |
+| `mod` | `000` | `001` | `010` | `011` | `100` | `101` | `110` | `111` |
 |:---:|:---|:---|:---|:---|:---|:---|:---|:---|
-| `00` | `[EAX]` | `[ECX]` | `[EDX]` | `[EBX]` | SIB | `disp32` | `[ESI]` | `[EDI]` |
-| `01` | `[EAX+disp8]` | `[ECX+disp8]` | `[EDX+disp8]` | `[EBX+disp8]` | SIB | `[EBP+disp8]` | `[ESI+disp8]` | `[EDI+disp8]` |
-| `10` | `[EAX+disp32]` | `[ECX+disp32]` | `[EDX+disp32]` | `[EBX+disp32]` | SIB | `[EBP+disp32]` | `[ESI+disp32]` | `[EDI+disp32]` |
-| `11` | `r/m` register | `r/m` register | `r/m` register | `r/m` register | `r/m` register | `r/m` register | `r/m` register | `r/m` register |
+| `00` | `[r0]` | `[r1]` | `[r2]` | `[r3]` | SIB | `disp32` | `[r6]` | `[r7]` |
+| `01` | `[r0+disp8]` | `[r1+disp8]` | `[r2+disp8]` | `[r3+disp8]` | SIB | `[r5+disp8]` | `[r6+disp8]` | `[r7+disp8]` |
+| `10` | `[r0+disp32]` | `[r1+disp32]` | `[r2+disp32]` | `[r3+disp32]` | SIB | `[r5+disp32]` | `[r6+disp32]` | `[r7+disp32]` |
 
 Notes:
 
-- `disp8` is sign-extended from eight bits before the addition.
-- `disp32` is a 32-bit displacement. A memory form with `r/m = 101` and
-  `mod = 00` has no base register; it denotes the absolute virtual address
-  given by `disp32`.
-- `SIB` means that an additional SIB byte follows the ModR/M byte. This is
-  the only way to encode a base-plus-index address, including an address
-  with `ESP` as the base.
-- `[EBP]` without a displacement is not a valid form. The assembler uses
-  `[EBP+0]` with a `disp8` or `disp32` field, because `mod = 00,
-  r/m = 101` is the no-base absolute form.
-- There is no EIP-relative addressing form in this edition.
+- With `B = 00`, `mod = 00, r/m = 101` is the absolute `disp32` form with
+  no base register. With `B ≠ 00`, that encoding names base `r13`, `r21`,
+  or `r29` with no displacement.
+- `disp8` is sign-extended from eight bits before addition.
+- `r2` may be a base or a register-direct operand even though it also has
+  the alias `rSP`.
+- `SIB` means that an additional SIB byte follows. Every address with a
+  scaled index, including a base of `r4`, uses SIB.
+- `r5` with `mod = 00` has no valid no-displacement form when `B = 00`.
+  Use `[r5+disp8]` or `[r5+disp32]`. An SIB form with `mod = 00`,
+  `base = 101`, and `RX.B = 00` is also the no-base `disp32` form, not a
+  base-`r5` form.
+- There is no EIP-relative addressing form.
 
 ## SIB byte
 
-When the ModR/M byte selects SIB, the next byte is the Scale-Index-Base
-byte:
+When ModR/M selects SIB, the next byte is the Scale-Index-Base byte:
 
 | Bits | Field | Width | Meaning |
 |:---:|:---|:---:|:---|
 | 7:6 | `ss` | 2 | Index scale: 0 → 1, 1 → 2, 2 → 4, 3 → 8 |
-| 5:3 | `index` | 3 | GPR code of the index register, or `100` for no index |
-| 2:0 | `base` | 3 | GPR code of the base register, subject to the no-base form below |
+| 5:3 | `index` | 3 | Low three bits of the index register, or no-index escape |
+| 2:0 | `base` | 3 | Low three bits of the base register, subject to the no-base form |
 
-The index register is scaled before it is added. An `index` value of
-`100` means *no index* and makes `ss` ignored. Therefore `ESP` cannot be
-used as an index register. `ESP` can be a base register, and `EBP`, `ESI`,
-or `EDI` can be an index register.
+The index register code is `(RX.X << 3) | index`. Its special cases are:
 
-The base interpretation depends on `mod`:
+- `index = 100` and `RX.X = 00`: no index. `ss` is ignored.
+- `index = 100` and `RX.X ≠ 00`: a real index register `r12`, `r20`, or
+  `r28`. Thus `r4` is the only register that cannot be used as an index.
+- Every other index value is the register `(RX.X << 3) | index`.
 
-| `mod` | `base = 101` | Other `base` values |
+The base interpretation depends on `mod`, the low three-bit `base`, and
+`RX.B`:
+
+| `mod` | `base = 101` and `RX.B = 00` | Other cases |
 |:---:|:---|:---|
-| `00` | No base; `disp32` follows and is added to the scaled index | Base register `base`; no displacement |
-| `01` | Base is `EBP`; `disp8` follows | Base register `base`; `disp8` follows |
-| `10` | Base is `EBP`; `disp32` follows | Base register `base`; `disp32` follows |
+| `00` | No base; `disp32` follows and is added to the scaled index | Base `r(8·RX.B + base)`; no displacement |
+| `01` | Base is `r5`; `disp8` follows | Base `r(8·RX.B + base)`; `disp8` follows |
+| `10` | Base is `r5`; `disp32` follows | Base `r(8·RX.B + base)`; `disp32` follows |
 
-For every memory form, the 32-bit effective address is
+With `RX.B ≠ 00`, `base = 101` is a real base register `r13`, `r21`, or
+`r29`, not a no-base escape.
+
+For every memory form, the 32-bit effective address is:
 
 ```text
 EA = (base if present else 0)
-   + (index * scale if index != 100 else 0)
+   + (index * scale if index is present else 0)
    + displacement
 ```
 
-where the addition is modulo 2^32 and displacement is zero when the form
-does not carry one. The memory operand is the byte or dword at virtual
-address `EA`. The expression does not access memory; instructions such as
-`LEA` use `EA` itself as a value.
+The addition is modulo 2^32 and displacement is zero when the form does
+not carry one. `EA` is the virtual address of the first byte. The
+effective-address expression does not access memory; `LEA` uses `EA`
+itself.
 
-The SIB encoding permits the following classes of address expression:
+The SIB encoding permits these address classes:
 
 ```text
 [disp32]
@@ -159,30 +258,38 @@ The SIB encoding permits the following classes of address expression:
 
 ## Immediates, displacements, and relative addresses
 
-The notation and use of scalar fields are:
+The scalar field notation is:
 
 | Notation | Width | Use |
 |:---|:---:|:---|
 | `imm8` | 8 bits | Byte-operation immediate, or a signed dword immediate after extension |
-| `imm32` | 32 bits | Dword immediate |
+| `imm32` | 32 bits | Dword immediate or a mask operand |
 | `disp8` | 8 bits | Sign-extended effective-address displacement |
 | `disp32` | 32 bits | Effective-address displacement or absolute address |
 | `rel32` | 32 bits | Sign-extended EIP-relative branch displacement |
 
 An 8-bit immediate used by a dword operation is sign-extended from bit 7
-to 32 bits. It is not zero-extended. An 8-bit immediate used by a byte
-operation remains eight bits. An immediate is never used as an address
-size or operand-size selector.
+to 32 bits; it is not zero-extended. An 8-bit immediate used by a byte
+operation remains eight bits. An immediate is never an operand-size or
+address-size selector.
 
-For a relative control-transfer instruction with opcode at address `P`, let
-`N = P + length(instruction)` be the address of the following instruction.
-The target is `N + SignExtend32(rel32)`, computed modulo 2^32. A branch
-whose displacement is `FFFFFFFBH` (−5) therefore goes to `N − 5`.
+For a relative control-transfer instruction with first byte at address
+`P`, let `N` be the address immediately after its final byte, including a
+predicate prefix if present. The target is:
+
+```text
+target = N + SignExtend32(rel32)     (* modulo 2^32 *)
+```
+
+For example, an unprefixed `JMP rel32` is five bytes long. The same
+instruction with a predicate prefix is six bytes long, and its displacement
+is relative to the byte after that sixth byte. The prefix is therefore
+part of every branch-target calculation.
 
 The notation `SignExtend8(x)` means the 32-bit value obtained by repeating
-bit 7 of `x` in bits 31:8. `ZeroExtend8(x)` means placing `x` in bits 7:0
-and zeroes in bits 31:8. `SignExtend32(x)` means repeating bit 31 of a
-32-bit `x` through any wider intermediate result.
+bit 7 of `x` in bits 31:8. `ZeroExtend8(x)` places `x` in bits 7:0 and
+zeroes in bits 31:8. `SignExtend32(x)` sign-extends a signed 32-bit value
+through any wider intermediate result.
 
 ## Operand notation
 
@@ -190,35 +297,41 @@ The instruction tables use the following operand symbols:
 
 | Symbol | Meaning |
 |:---|:---|
-| `r8` | One of the eight low-byte aliases `AL`, `CL`, `DL`, `BL`, `SPL`, `BPL`, `SIL`, `DIL` |
-| `r32` | One of `EAX`, `ECX`, `EDX`, `EBX`, `ESP`, `EBP`, `ESI`, `EDI` |
-| `r/m8` | An `r8` selected by `r/m` with `mod = 11`, or a byte at an effective address |
-| `r/m32` | An `r32` selected by `r/m` with `mod = 11`, or a dword at an effective address |
+| `r8` | One of the 32 low-byte aliases `r0L` through `r31L` |
+| `r32` | One of `r0` through `r31` |
+| `rXL` | A low-byte alias chosen by a five-bit register field |
+| `r/m8` | An `r8` selected by `r/m` with `mod = 11`, or a memory byte |
+| `r/m32` | An `r32` selected by `r/m` with `mod = 11`, or a memory dword |
 | `m` | A memory operand; a ModR/M form with `mod = 11` is invalid |
-| `m8`, `m32` | A memory byte or memory dword reached through an effective address |
+| `m8`, `m32` | A memory byte or dword reached through an effective address |
 | `imm8`, `imm32` | An 8-bit or 32-bit immediate field |
 | `rel32` | A 32-bit EIP-relative signed displacement |
-| `SCB` | The string-control byte following opcode `AAH` |
+| `rExpected`, `rNew` | Named registers of the three-operand `CMPXCHG` form |
 | `cc` | A four-bit condition code from the table below |
 
-The first operand in assembly syntax is the destination unless the
-instruction description says otherwise. Source operands are not modified
-unless the entry explicitly says so. `CMP`, `TEST`, `CMPS`, and `SCAS`
-produce flags without writing an arithmetic result.
+The first operand in assembly syntax is normally the destination. Source
+operands are not modified unless the entry says otherwise. `MUL`, `IMUL`,
+`MULH`, `IMULH`, `DIV`, `REM`, `IDIV`, and `IREM` use ordinary two-address
+form: the first operand is both a source and the destination. `CMPXCHG`
+uses the operand order `destination, expected, new`. `CMP`, `TEST`, `BT`,
+and the bit-test variants produce flags without writing an arithmetic
+result.
 
 In opcode tables:
 
-- `/digit` means ModR/M `reg` is an opcode extension with value `digit`.
+- `/digit` means ModR/M `reg` is an opcode extension with low three-bit
+  value `digit`.
 - `/r` means ModR/M `reg` selects a register operand.
-- `+rd` means the low three bits of the opcode are a dword register code.
-- `/0` means the ModR/M `reg` field is reserved and MUST be zero.
+- `/0` means ModR/M `reg` is reserved and MUST be zero.
+- `RX` is the mandatory register-extension byte described above. It is
+  implied for every instruction form whose table shows ModR/M operands.
+- `R3` is present only for `CMPXCHG`; it is not shown in ordinary opcode
+  tables except in the `CMPXCHG` entry.
 
 ## Condition codes
 
-The low four bits of the opcodes for `Jcc`, `SETcc`, and `CMOVcc` are a
-condition code. The suffix shown is appended to the mnemonic: for example,
-condition code `5` with `J` forms `JNE`, and with `SET` forms `SETNE`.
-Aliases have identical encodings and behavior.
+The low four bits of a predicate prefix are a condition code. The suffix
+shown is used in the documentation notation `PRED cc instruction`.
 
 | Code | Suffix | Aliases | Condition |
 |:---:|:---|:---|:---|
@@ -242,79 +355,64 @@ Aliases have identical encodings and behavior.
 The `B`, `BE`, `A`, and `AE` conditions interpret `CF` and `ZF` as an
 unsigned comparison result. The `L`, `LE`, `G`, and `GE` conditions
 interpret `SF`, `OF`, and `ZF` as a signed comparison result. The parity
-condition uses the `PF` value produced by the preceding instruction.
+condition uses `PF`. No condition uses `AF` or `DF`, which do not exist.
 
-## String-control byte
+A predicate prefix is written as one byte. For example, `PRED NE JMP target`
+has prefix `F5H` because `NE` has code `5`. `PRED E MOV r5, r6` has prefix
+`F4H` because `E` has code `4`.
 
-The string-group opcode `AAH` is followed by one `SCB`:
+## Addressing and encoding examples
 
-| Bits | Field | Encoding |
-|:---:|:---|:---|
-| 7:6 | Reserved | MUST be `00` |
-| 5:4 | `REP` | `00` none; `01` `REP`; `10` `REPE`/`REPZ`; `11` `REPNE`/`REPNZ` |
-| 3 | `W` | `0` byte; `1` dword |
-| 2:0 | Operation | `000` `MOVS`; `001` `STOS`; `010` `LODS`; `011` `SCAS`; `100` `CMPS` |
-
-Operation values `101` through `111` are reserved and raise `#UD`.
-Repeat modes `10` and `11` are valid only with `SCAS` or `CMPS`.
-With `MOVS`, `STOS`, and `LODS`, only modes `00` and `01` are valid;
-all other combinations raise `#UD`. With `SCAS` and `CMPS`, mode `01`
-has the same repeat-while-equal behavior as mode `10`.
-
-For example, `SCB = 18H` selects `REP MOVSD`: repeat mode `01`, dword
-width, move-string operation. `SCB = 33H` selects `REPNE SCASB`: repeat
-mode `11`, byte width, scan-string operation. Unused bits are not ignored
-as opcode extensions: the exact combinations in this paragraph are the
-only valid ones.
-
-## Addressing and instruction examples
-
-The examples below show the complete encoding. Spaces separate fields and
-are not part of the encoding.
+The following examples show complete encodings. Spaces separate fields and
+are not part of the encoding; RX is present after every opcode that uses
+ModR/M:
 
 | Assembly syntax | Encoding | Meaning |
 |:---|:---|:---|
-| `MOV EAX, [EBX+ECX*4+10H]` | `43 44 8B 10` | `43` is `MOV r32, [r/m32]`; `44` has `mod=01, reg=EAX, r/m=SIB`; `8B` selects scale 4, index `ECX`, base `EBX`; then `disp8=10H` |
-| `ADD BYTE PTR [ESI+4], 7FH` | `20 46 04 7F` | `20 /0` with `mod=01, reg=000, r/m=ESI`; `disp8=04H`; `imm8=7FH` |
-| `IMUL EAX, [EBP−8], −3` | `C2 45 F8 FD` | `C2` with `reg=EAX`, `[EBP+disp8]`; displacement `F8H` = −8; immediate `FDH` = −3 sign-extended |
-| `MOV DWORD PTR [ESP+EDI*8+12345678H], 11223344H` | `45 84 FC 78 56 34 12 44 33 22 11` | `45 /0`; `mod=10`, `r/m=SIB`; `FC` = scale 8, index `EDI`, base `ESP`; then `disp32` and `imm32`, each little-endian |
-| `REP MOVSD` | `AA 18` | string group followed by `SCB=18H` |
-| `JNE target` | `65 rel32` | condition `5` in opcode `60H+5=65H`, followed by a 32-bit relative displacement |
+| `MOV r10, r8` | `43 44 D0` | `43` is `MOV r32,r/m32`; RX `44` gives `R=1`, `B=1`; ModR/M `D0` selects `reg=2`, `r/m=0`, so `r10 ← r8` |
+| `PRED E MOV r5, r31` | `F4 43 0C EF` | `F4` is predicate `E`; RX `0C` has `B=3`; ModR/M `EF` selects `reg=5`, `r/m=7`, giving source `r31` |
+| `PRED NE JMP target` | `F5 90 rel32` | `F5` is predicate `NE`; `90` is `JMP rel32`; the prefix is included in the branch-length base |
+| `ADD r12L, BYTE PTR [r8+r9*4+10H]` | `02 54 64 88 10` | RX `54` has `R=1`, `X=1`, `B=1`; ModR/M `64` selects byte destination `reg=4`; SIB `88` selects scale 4, index `r9`, base `r8`; `disp8=10H` |
+| `MOV DWORD PTR [r8+r9*8+12345678H], r31` | `41 D4 BC C8 78 56 34 12` | RX `D4`; ModR/M `BC`; SIB `C8` = scale 8, index `r9`, base `r8`; then `disp32` |
+| `CMPXCHG DWORD PTR [r10+8], r13, r12` | `4A 44 0D 62 08` | RX `44`; R3 `0D` selects `rExpected=r13`; ModR/M `62` selects `rNew=r12` and `[r10+disp8]`; displacement `08H` |
+| `SHL r10, r9L` | `65 44 CA` | `65` selects dword `SHL` with a register count; RX `44`; ModR/M `CA` has `reg=r9` as count and `r/m=r10` as destination |
+| `MULH r12, r9` | `C4 44 E1` | `C4` is `MULH r32,r/m32`; RX `44`; ModR/M `E1` selects `r12` and `r9` |
+| `STF r10` | `6E 04 C2` | `6E` is `STF r32`; RX `04` gives `B=1`; ModR/M `C2` selects `r10` |
+| `BSWAP r17` | `CA 08 C1` | `CA /0` with RX `08` gives `B=2`; ModR/M `C1` selects `r17` |
 
-In the third example the assembler renders the immediate with a minus
-sign, but the encoded byte is simply the two's-complement value `FDH`.
-In the fourth example, note that `ESP` is the base and `EDI` is the
-index; the SIB index field cannot select `ESP`.
+The examples are normative consequences of the rules in this chapter and
+the instruction entries. For instance, `MOV DWORD PTR ...` has no predicate
+prefix in its first example even though every instruction is allowed to
+have one.
 
 ## How to read the instruction reference
 
 Each instruction entry in [Instruction Set Reference](05-instruction-reference.md#instruction-set-reference)
-uses the following sequence.
+uses the following sequence:
 
-1. **Opcode, Instruction, and Description.** One row for every accepted
-   form. Hexadecimal opcode bytes appear in encoding order. A row may
-   name a ModR/M extension such as `28 /0`.
-2. **Operation.** A precise algorithmic statement. `←` assigns;
-   `[addr]` reads or writes the byte or dword at `addr`; `EA` is an
-   effective address. The operation is normative.
-3. **Description.** The programmer-visible purpose and the cases that need
+1. **Opcode, Instruction, and Description.** One row per accepted form.
+   Opcode bytes appear in encoding order. A row may show a ModR/M extension
+   such as `28 /0`. `RX` is mandatory after the opcode for every listed
+   form with a ModR/M operand; it is not repeated in each row.
+2. **Operation.** A precise algorithmic statement. `←` assigns; `[addr]`
+   reads or writes the byte or dword at `addr`; `EA` is an effective
+   address. The operation is normative.
+3. **Description.** The programmer-visible purpose and cases that need
    special attention.
-4. **Flags Affected.** Every status/direction flag changed by the
-   instruction. Any flag not named is unchanged. Appendix A supplies the
-   shared arithmetic equations.
-5. **Exceptions.** The architectural faults that can be produced. A
-   memory-form `#PF` condition is stated for every instruction that can
-   access data memory. A reserved or illegal encoding produces `#UD`.
-   Notes, where present, clarify otherwise subtle interactions.
+4. **Flags Affected.** Every status flag changed by the instruction. Any
+   flag not named is unchanged. Appendix A supplies the shared equations.
+5. **Exceptions.** The faults that can be produced. A memory form can raise
+   `#PF`; a reserved or illegal encoding produces `#UD`. The locked
+   `CMPXCHG` memory form can also raise `#GP`.
+6. **Notes.** The optional Notes section gives clarification where present.
 
-Instruction names and assembly syntax use Intel-style destination-first
-order. The suffix `B` selects a byte string operation and `D` selects a
-dword string operation. Register names are always written in uppercase
-in this manual; assemblers SHOULD treat mnemonic and register case as
-insensitive.
+The operand order is the Intel-style destination-first order. The suffix
+`L` selects a low-byte alias; for example, `r9L` is bits 7:0 of `r9`. The
+suffix `SAL` is an assembler alias for `SHL`. Register names in this manual
+are written in lowercase with an optional numeric suffix; assemblers SHOULD
+treat mnemonic and register case as insensitive.
 
-Unlike the 80386 manual, there are no clock columns and no separate
-Protected Mode, Real Address Mode, and Virtual-8086 exception lists.
-There is one execution model, one flag model, and one exception section
-per entry. The absence of a cycle count is intentional: this volume
-specifies results, not performance.
+There are no cycle columns. This volume specifies architectural results, not
+performance. It also has one execution model, one flag model, and one
+exception section per entry; the real-mode and virtual-8086 exception lists
+of the 80386 manual do not apply.
