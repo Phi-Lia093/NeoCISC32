@@ -1,4 +1,8 @@
-# Local PDF build and render intermediates. The final distributed PDF is tracked.
+# Development is Markdown-only. PDFs are generated only at an explicitly
+# requested final release and are not tracked during development.
+*.pdf
+
+# Local PDF build and render intermediates.
 .build/
 build/
 out/

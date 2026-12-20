@@ -2,20 +2,20 @@
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `92` | `CALL rel32` | Push next EIP and branch relative |
-| `93 /0` | `CALL r/m32` | Push next EIP and branch indirectly |
+| `0A` | `CALL target` | Push next EIP and branch to a target |
 
-The `93` form uses RX and ModR/M. No predicate prefix is included in the
-opcode byte itself; an optional `PRED cc` prefix may precede it.
+`target` may be a `REL32` special operand, an absolute `imm32`, a `reg32`,
+or a `mem32`. Byte targets raise `#UD`. The compact old opcode-relative
+target encoding and the old separate direct/indirect opcodes are removed.
 
 **Operation**
 
 ```text
 nextEIP ← EIP + length(instruction);        (* includes any prefix *)
-IF relative form THEN
+IF operand is REL32 THEN
     target ← nextEIP + SignExtend32(rel32); (* modulo 2^32 *)
 ELSE
-    target ← SRC;                           (* read before the push *)
+    target ← SRC;                           (* absolute imm32, reg32, or mem32 *)
 FI;
 r2 ← r2 − 4;                                (* r2 is rSP *)
 [r2] ← nextEIP;
@@ -24,21 +24,16 @@ EIP ← target;
 
 **Description**
 
-`CALL` pushes the address of the instruction following the call onto the
-stack and transfers control to the target. The relative form adds a
-sign-extended 32-bit displacement to `nextEIP`. The indirect form reads the
-dword target from a register or memory. For a memory operand, its effective
-address is computed with the `r2` value before the call pushes anything.
-`r2` is the only general register used implicitly.
+Pushes the address of the following instruction and transfers control to
+the target. A `REL32` target is relative to the end of the complete
+instruction, including any predicate prefix. An `imm32` target is an
+absolute address; `reg32` and `mem32` are indirect dword targets. A memory
+target is read before the old `r2` is decremented. Only a near call exists;
+no privilege or segment change occurs.
 
-Only a near call is defined. The pushed value is a 32-bit `EIP`, not a
-code pointer containing a privilege level or segment selector. A call does
-not change privilege level or select another stack. It does not allocate
-argument dwords; software uses `PUSH`/`POP` or `RET imm32` under its own
-calling convention.
-
-A `PRED cc` prefix makes the call conditional: a false predicate skips the
-target read, push, and `EIP` change completely.
+The target is a dword address. A `reg8`, `mem8`, or `imm8` target is invalid
+and raises `#UD`. A false predicate suppresses the target read, the push,
+and the EIP change.
 
 **Flags Affected**
 
@@ -46,80 +41,68 @@ None.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if an indirect target memory operand cannot be read, if the return-address
-store to the stack faults, or if fetching the target instruction faults. A
-fault before the transfer completes leaves `EIP` and `r2` unchanged.
+`#UD` for a byte target, invalid target class, or reserved encoding. `#PF`
+if an indirect target memory read cannot be completed, the return-address
+store faults, or target instruction fetch faults. A fault before transfer
+leaves EIP and `r2` unchanged.
 
 ## CLF — Clear Flags by Mask
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `6A` | `CLF imm32` | Clear defined EFLAGS bits selected by immediate mask |
-| `6D /0` | `CLF r32` | Clear defined EFLAGS bits selected by register mask |
+| `0B` | `CLF mask` | Clear defined EFLAGS bits selected by a dword mask |
 
-The `6D` form uses RX and ModR/M with `mod = 11` and `reg = /0`; the
-register is selected by `r/m`. `6A` has no RX.
+`mask` is a dword register, memory dword, `imm32`, or sign-extended `imm8`.
+The destination is implicit EFLAGS. There is no old RX/ModR/M mask form.
 
 **Operation**
 
 ```text
-mask ← SRC AND 000008C5H;         (* defined bits only *)
+mask ← SRC AND 000008C5H;
 EFLAGS ← EFLAGS AND (NOT mask);
 ```
 
 **Description**
 
-`CLF` clears the defined flags selected by its dword mask. Bit 0 selects
-`CF`, bit 2 selects `PF`, bit 6 selects `ZF`, bit 7 selects `SF`, and bit
-11 selects `OF`. Reserved mask bits are ignored; reserved EFLAGS bits stay
-zero. A zero mask changes nothing. The instruction does not perform an
-arithmetic operation and does not compute any other flag values.
-
-`CLF` replaces the single-flag `CLC` without requiring separate
-instructions for every flag. A false predicate suppresses the mask write.
+Clears the defined flags selected by the dword mask. Bit 0 selects `CF`,
+bit 2 `PF`, bit 6 `ZF`, bit 7 `SF`, and bit 11 `OF`. Reserved mask and
+EFLAGS bits are ignored. A zero mask changes nothing. No arithmetic result
+or other flag is calculated.
 
 **Flags Affected**
 
-Only the bits of `EFLAGS` selected by `mask AND 000008C5H` are cleared.
-All other `EFLAGS` bits are unchanged, with reserved bits remaining zero.
+Only bits of EFLAGS selected by `mask AND 000008C5H` are cleared; all other
+flags are unchanged.
 
 **Exceptions**
 
-`#UD` for a reserved ModR/M form, a nonzero `reg` extension, a nonzero
-unused RX field, or an illegal encoding of the register form.
+`#UD` for an invalid operand class, width, or reserved encoding. `#PF` if a
+memory mask cannot be read.
 
 ## CMP — Compare
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `1C` | `CMP r/m8, r8` | Compare r/m8 with byte register |
-| `1D` | `CMP r/m32, r32` | Compare r/m32 with dword register |
-| `1E` | `CMP r8, r/m8` | Compare byte register with r/m8 |
-| `1F` | `CMP r32, r/m32` | Compare dword register with r/m32 |
-| `20 /7` | `CMP r/m8, imm8` | Compare r/m8 with immediate byte |
-| `21 /7` | `CMP r/m32, imm32` | Compare r/m32 with immediate dword |
-| `22 /7` | `CMP r/m32, imm8` | Compare r/m32 with sign-extended imm8 |
+| `0C` | `CMP src1,src2` | Compare src1 with src2 and set flags |
 
-Each row uses ModR/M and its mandatory RX byte.
+`CMP` is byte-or-dword and has no result destination. The first non-immediate
+source selects the width; if both sources are immediate, both `imm8` select
+byte and both `imm32` select dword. `imm8` is sign-extended in a dword
+comparison.
 
 **Operation**
 
 ```text
-a ← DEST;
-b ← SRC;                         (* imm8 is sign-extended when DEST is dword *)
-(result, CF, PF, ZF, SF, OF) ← SUB_FLAGS(a, b, 0);
-(* result is discarded; neither operand is changed *)
+(result, CF, PF, ZF, SF, OF) ← SUB_FLAGS(SRC1, SRC2, 0);
+(* result is discarded; both sources are unchanged *)
 ```
 
 **Description**
 
-`CMP` subtracts the source from the destination and sets flags according
-to that subtraction, discards the arithmetic result, and leaves both
-operands unchanged. It is the usual instruction before a predicate prefix
-on a later branch or other operation. Unsigned comparisons use `CF`;
-signed and unsigned multi-flag conditions are defined by the condition
-table for the predicate prefix.
+Computes `src1 − src2`, discards the arithmetic result, and sets flags.
+Both sources may be registers, memory, or immediates, subject to the
+two-memory operand limit. It is the normal producer for a following
+predicate prefix. The old two-operand destination-first forms are removed.
 
 **Flags Affected**
 
@@ -128,273 +111,247 @@ zero. All other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a memory operand cannot be read.
+`#UD` for an invalid width combination, invalid encoding, or more than two
+memory operands. `#PF` if a required memory access fails.
 
 ## CMPXCHG — Compare and Exchange
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `4A` | `CMPXCHG r/m32, rExpected, rNew` | Compare destination with explicit expected value and conditionally replace it |
+| `0D` | `CMPXCHG rExpected,newSrc,dst` | Compare, then conditionally replace the dword destination |
 
-`CMPXCHG` uses RX, the R3 expected-register byte, and ModR/M. R3 names
-`rExpected`; ModR/M `reg` names `rNew`; ModR/M `r/m` names the destination.
-A memory destination is always locked; a register destination (`mod=11`)
-is an ordinary register operation.
+`CMPXCHG` is dword-only and uses the uniform tag format. `rExpected` MUST be
+a `reg32` operand and is read-write. `newSrc` may be any readable dword
+source, including memory or immediate. `dst` is `reg32` or `mem32`. Byte
+operands raise `#UD`. A memory destination is always locked; a register
+destination is ordinary.
 
 **Operation**
 
 ```text
-old ← DEST;                       (* read memory or register before writes *)
 expected ← rExpected;
-replacement ← rNew;
+replacement ← newSrc;            (* memory newSrc is read before the locked destination event *)
+old ← DST;                       (* locked destination read before result writes *)
 (result, CF, PF, ZF, SF, OF) ← SUB_FLAGS(expected, old, 0);
 IF expected = old THEN
-    DEST ← replacement;
+    DST ← replacement;
 ELSE
-    rExpected ← old;              (* DEST is unchanged *)
+    rExpected ← old;             (* DST is unchanged *)
 FI;
 ```
 
 **Description**
 
-`CMPXCHG` is an explicit-operand compare-and-exchange instruction. It
-compares the old destination with `rExpected`. If they are equal, the
-destination receives `rNew` and `ZF` is one. If they are unequal, the
-destination is unchanged and the old destination is copied into
-`rExpected`; `ZF` is zero. The other condition flags come from the same
-subtraction as a `CMP` of `rExpected` and the old destination.
+Compares the old destination with `rExpected`. If equal, `dst` receives
+`newSrc` and `ZF=1`; if unequal, `dst` is unchanged and `rExpected` receives
+the old destination value, with `ZF=0`. The other flags come from the same
+subtraction as a dword `CMP` of `rExpected` and the old destination.
 
-All operands are read before any result is written. Aliasing among
-`rExpected`, `rNew`, and a register destination is therefore defined by
-this operation. There is no implicit accumulator.
-
-Every memory-destination `CMPXCHG` is a single globally atomic read-modify-
-write and is included in the sequentially consistent memory order. It
-always performs a locked access; there is no unlocked memory variant. The
-memory dword must be naturally aligned; an unaligned locked access raises
-`#GP`. Alignment is checked before paging. The memory form requires write
-permission regardless of whether the comparison succeeds, so a read-only
-or otherwise non-writable dword raises `#PF` even on the failure path. A
-false predicate suppresses the memory access, lock, and every data exception
-from the instruction.
+All source operands are read before writes, and aliasing among `rExpected`,
+`newSrc`, and a register destination follows the operation above. There is
+no implicit accumulator. A memory destination is one atomic locked
+read-modify-write, naturally aligned, and requires write permission
+regardless of whether the comparison succeeds. If `newSrc` is memory, it is
+read before the locked destination event and is the second memory slot when
+the destination is also memory; the two must not exceed the limit. Alignment
+of the destination is checked before paging, so misalignment raises `#GP`
+even if the page would also fault. The instruction is not a transaction over
+a memory `newSrc`; that source is read before the destination's atomic event.
 
 **Flags Affected**
 
-`CF`, `PF`, `ZF`, `SF`, and `OF` are written from `SUB_FLAGS(expected,
-old, 0)`. In particular `ZF = 1` exactly when the exchange succeeds.
+`CF`, `PF`, `ZF`, `SF`, and `OF` are written from
+`SUB_FLAGS(oldExpected, oldDst, 0)`. `ZF=1` exactly on a successful exchange.
 
 **Exceptions**
 
-`#UD` for an illegal encoding, including a nonzero R3 reserved field. `#GP`
-if the destination is memory and is not naturally aligned. `#PF` if a
-memory destination cannot be accessed, including when it is not writable
-on either the success or failure path. `#DE` cannot be raised.
+`#UD` for a byte data operand, non-`reg32` expected operand, invalid role, or
+reserved encoding. `#GP` for a misaligned locked memory destination,
+checked before paging. `#PF` for an unavailable required memory read or the
+destination access, including a destination that is not writable on either
+comparison outcome. `#DE` cannot be raised. A false predicate suppresses
+all data faults and the locked access.
 
 ## DEC — Decrement
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `28 /3` | `DEC r/m8` | Decrement r/m8 by one |
-| `29 /3` | `DEC r/m32` | Decrement r/m32 by one |
+| `0E` | `DEC src,dst` | Decrement a byte or dword source into dst |
 
-RX and ModR/M are mandatory.
+`DEC` is byte-or-dword and non-destructive. `src` is readable at the
+selected width; `dst` is a writable register or memory at that width. The
+old single-operand in-place form is removed.
 
 **Operation**
 
 ```text
-(result, CF_ignored, PF, ZF, SF, OF) ← SUB_FLAGS(DEST, 1, 0);
-DEST ← result;                    (* CF is not changed *)
+(result, CF_ignored, PF, ZF, SF, OF) ← SUB_FLAGS(SRC, 1, 0);
+DST ← result;                    (* CF is not changed *)
 ```
 
 **Description**
 
-`DEC` subtracts one from its destination. It updates the status flags as
-a subtraction of one would, except that `CF` keeps its old value. The
-decrement wraps modulo the operand width; zero becomes all one bits and the
-minimum signed value becomes the maximum signed value.
+Subtracts one from the source and writes the result to the destination. It
+updates the status flags as a subtraction of one, except that `CF` keeps its
+old value. The result wraps modulo the operand width. `DEC r5,r5` is the
+explicit in-place form.
 
 **Flags Affected**
 
-`PF`, `ZF`, `SF`, and `OF` are set by `SUB_FLAGS(DEST, 1, 0)`. `CF` is
+`PF`, `ZF`, `SF`, and `OF` are set by `SUB_FLAGS(SRC, 1, 0)`. `CF` is
 unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for an invalid width/role, reserved encoding, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## DIV — Unsigned Divide
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `C6` | `DIV r32, r/m32` | Unsigned quotient of r32 by r/m32, overwriting r32 |
+| `0F` | `DIV dividend,divisor,dst` | Unsigned quotient of dividend by divisor into dst |
 
-RX and ModR/M are mandatory. ModR/M `reg` names the dividend and quotient
-register; `r/m` names the divisor.
+`DIV` is dword-only. `dividend` and `divisor` are readable dword sources;
+`dst` is a writable dword register or memory. Byte data operands raise `#UD`.
+The old two-operand form is removed.
 
 **Operation**
 
 ```text
-dividend ← ZeroExtend32(DEST);    (* unsigned 32-bit value *)
-divisor ← ZeroExtend32(SRC);
+dividend ← ZeroExtend32(SRC1);
+divisor ← ZeroExtend32(SRC2);
 IF divisor = 0 THEN raise #DE; FI;
-quotient ← dividend DIV divisor;  (* floor *)
-DEST ← quotient;
+quotient ← dividend DIV divisor;
+DST ← quotient;
 CF ← 0;  PF ← 0;  ZF ← 0;  SF ← 0;  OF ← 0;
 ```
 
 **Description**
 
-`DIV` computes the unsigned 32-bit quotient of the old destination value
-by the source and writes the quotient back to the destination register.
-The dividend is one dword, not a 64-bit register pair; the quotient always
-fits in 32 bits. There is no implicit high-half register. `REM` computes
-the corresponding remainder independently, and there is no `CDQ`.
-
-A zero divisor raises `#DE`. On success all condition flags are cleared;
-on `#DE` flags are unchanged. A `PRED cc` prefix false skips the division
-and suppresses `#DE`.
+Computes the unsigned dword quotient of the first source by the second and
+writes it to the destination. The dividend is one dword, not a register
+pair; there is no implicit high half and no `CDQ`. `REM` computes the
+remainder independently. On success all five condition flags are cleared;
+on `#DE` flags are unchanged.
 
 **Flags Affected**
 
-On successful completion, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared.
-On `#DE`, flags are unchanged.
+On success, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared. On `#DE`, flags
+are unchanged.
 
 **Exceptions**
 
-`#DE` for a zero divisor. `#UD` for an illegal encoding. `#PF` if the
-divisor is a memory operand that cannot be read.
+`#DE` for a zero divisor. `#UD` for a byte data operand, invalid width/role, or
+reserved encoding. `#PF` if a required memory access fails.
 
 ## IDIV — Signed Divide
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `C8` | `IDIV r32, r/m32` | Signed quotient of r32 by r/m32, overwriting r32 |
+| `10` | `IDIV dividend,divisor,dst` | Signed quotient of dividend by divisor into dst |
 
-RX and ModR/M are mandatory. ModR/M `reg` names the dividend and quotient
-register; `r/m` names the divisor.
+`IDIV` is dword-only. `dividend` and `divisor` are readable dword sources;
+`dst` is a writable dword register or memory. Byte data operands raise `#UD`.
 
 **Operation**
 
 ```text
-dividend ← Signed32(DEST);
-divisor ← Signed32(SRC);
+dividend ← Signed32(SRC1);
+divisor ← Signed32(SRC2);
 IF divisor = 0 THEN raise #DE; FI;
 q ← truncate_toward_zero(Widen32to64(dividend) / Widen32to64(divisor));
 IF q < −2147483648 OR q > 2147483647 THEN raise #DE; FI;
-DEST ← Low32(q);
+DST ← Low32(q);
 CF ← 0;  PF ← 0;  ZF ← 0;  SF ← 0;  OF ← 0;
 ```
 
 **Description**
 
-`IDIV` divides the signed destination dword by the signed source dword.
-Division truncates toward zero. Because the quotient must fit in a signed
-dword, `IDIV` raises `#DE` when the source is zero or when the only
-overflowing case `−2,147,483,648 / −1` occurs. The remainder is not
-returned; use `IREM` for it. On success all condition flags are cleared;
-on `#DE` flags are unchanged.
+Divides the signed first source dword by the signed second source dword,
+truncating toward zero, and writes the quotient to `dst`. It raises `#DE`
+when the divisor is zero or the quotient is outside the signed dword range
+(the `−2,147,483,648 / −1` case). The remainder is returned by `IREM`.
+On success all condition flags are cleared; on `#DE` flags are unchanged.
 
 **Flags Affected**
 
-On successful completion, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared.
-On `#DE`, flags are unchanged.
+On success, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared. On `#DE`, flags
+are unchanged.
 
 **Exceptions**
 
-`#DE` for a zero divisor or a quotient outside the signed dword range.
-`#UD` for an illegal encoding. `#PF` if the divisor is a memory operand
-that cannot be read.
+`#DE` for a zero divisor or quotient overflow. `#UD` for a byte data operand,
+invalid width/role, or reserved encoding. `#PF` if a required memory access
+fails.
 
 ## IMUL — Signed Multiply, Low Dword
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `C1` | `IMUL r32, r/m32` | Signed low-dword product of destination and source |
-| `C2` | `IMUL r32, r/m32, imm8` | Signed low-dword product of source and sign-extended imm8 |
-| `C3` | `IMUL r32, r/m32, imm32` | Signed low-dword product of source and imm32 |
+| `11` | `IMUL src1,src2,dst` | Signed low-dword product of two dword sources |
 
-RX and ModR/M are mandatory. For `C1`, `reg` is the destination and one
-multiplicand; `r/m` is the other source. For `C2` and `C3`, `r/m` is the
-first source, the immediate is the second, and `reg` is the destination.
+`IMUL` is dword-only and non-destructive. Both sources are readable dword
+values and `dst` is `reg32` or `mem32`. `imm8` is a sign-extended short
+dword immediate; `imm32` is also allowed. The old two-operand form and the
+old separate immediate-suffix forms are removed.
 
 **Operation**
 
 ```text
-(* C1: two-operand form *)
-a ← Signed32(DEST);
-b ← Signed32(SRC);
+a ← Signed32(SRC1);
+b ← Signed32(SRC2);
 product ← Widen32to64(a) × Widen32to64(b);
-DEST ← Low32(product);
-CF ← OF ← (product ≠ Widen32to64(Signed32(DEST)));
-PF ← EvenParity(LowByte(DEST));  ZF ← (DEST = 0);  SF ← DEST[31];
-
-(* C2: immediate byte is sign-extended first *)
-a ← Signed32(SRC);
-b ← Signed32(SignExtend8(imm8));
-product ← Widen32to64(a) × Widen32to64(b);
-DEST ← Low32(product);
-CF ← OF ← (product ≠ Widen32to64(Signed32(DEST)));
-PF ← EvenParity(LowByte(DEST));  ZF ← (DEST = 0);  SF ← DEST[31];
-
-(* C3: immediate dword *)
-a ← Signed32(SRC);
-b ← Signed32(imm32);
-product ← Widen32to64(a) × Widen32to64(b);
-DEST ← Low32(product);
-CF ← OF ← (product ≠ Widen32to64(Signed32(DEST)));
-PF ← EvenParity(LowByte(DEST));  ZF ← (DEST = 0);  SF ← DEST[31];
+DST ← Low32(product);
+CF ← OF ← (product ≠ Widen32to64(Signed32(DST)));
+PF ← EvenParity(LowByte(DST));  ZF ← (DST = 0);  SF ← DST[31];
 ```
 
 **Description**
 
-Low-half signed multiplication has explicit operands. The full signed
-64-bit product is formed internally, the low 32 bits are written to the
-destination, and `CF` and `OF` report whether the full signed product is
-not the signed extension of the low dword. The high 32 bits are available
-through `IMULH`. There is no implicit accumulator or high-half register.
-The two-operand form multiplies the old destination by the source; the
-three-operand immediate forms use the source and immediate as the two
-multiplicands.
+Forms the signed 64-bit product of the two explicit source values and writes
+the low 32 bits to the destination. `CF` and `OF` report whether the full
+signed product is not the sign extension of the low dword result.
+`IMULH` returns the high dword. There is no implicit accumulator or high-half
+register. `IMUL r5,r6,r5` is the explicit in-place form.
 
 **Flags Affected**
 
-`CF` and `OF` report signed 64-bit overflow past the signed dword result.
-`PF`, `ZF`, and `SF` are set from the low dword result. All other flags
-are unchanged.
+`CF` and `OF` report signed overflow past the signed dword result. `PF`,
+`ZF`, and `SF` are set from the low dword result. All other flags are
+unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a memory source operand cannot be
-read.
+`#UD` for a byte data operand, invalid width/role, or reserved encoding. `#PF`
+if a required memory access fails.
 
 ## IMULH — Signed Multiply, High Dword
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `C5` | `IMULH r32, r/m32` | Signed high-dword product of destination and source |
+| `12` | `IMULH src1,src2,dst` | Signed high-dword product of two dword sources |
 
-RX and ModR/M are mandatory. `reg` names both the first multiplicand and
-the destination; `r/m` names the second source.
+`IMULH` is dword-only and non-destructive. Both sources are readable dword
+values and `dst` is `reg32` or `mem32`. Byte data operands raise `#UD`.
 
 **Operation**
 
 ```text
-a ← Signed32(DEST);
-b ← Signed32(SRC);
+a ← Signed32(SRC1);
+b ← Signed32(SRC2);
 product ← Widen32to64(a) × Widen32to64(b);
-DEST ← High32(product);
+DST ← High32(product);
 CF ← 0;  OF ← 0;
-PF ← EvenParity(LowByte(DEST));  ZF ← (DEST = 0);  SF ← DEST[31];
+PF ← EvenParity(LowByte(DST));  ZF ← (DST = 0);  SF ← DST[31];
 ```
 
 **Description**
 
-`IMULH` forms the signed 64-bit product of two dword operands and writes
-its high 32 bits into the destination, overwriting the first multiplicand.
-The low half is not returned; save both original operands in other registers
-before `IMULH` if the low half is also needed, then use `IMUL` on those
-saved operands. There is no implicit accumulator or high-half register.
+Forms the signed 64-bit product and writes its high 32 bits to `dst`.
+The low half is not returned; save both original operands elsewhere before
+`IMULH` if the low product is also needed, then use `IMUL` on those saved
+operands. There is no implicit accumulator or high-half register.
 
 **Flags Affected**
 
@@ -403,117 +360,108 @@ result. All other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a memory source operand cannot be
-read.
+`#UD` for a byte data operand, invalid width/role, or reserved encoding. `#PF`
+if a required memory access fails.
 
 ## INC — Increment
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `28 /2` | `INC r/m8` | Increment r/m8 by one |
-| `29 /2` | `INC r/m32` | Increment r/m32 by one |
+| `13` | `INC src,dst` | Increment a byte or dword source into dst |
 
-RX and ModR/M are mandatory.
+`INC` is byte-or-dword and non-destructive. The source is readable at the
+selected width; the destination is a writable register or memory at that
+width. The old single-operand in-place form is removed.
 
 **Operation**
 
 ```text
-(result, CF_ignored, PF, ZF, SF, OF) ← ADD_FLAGS(DEST, 1, 0);
-DEST ← result;                    (* CF is not changed *)
+(result, CF_ignored, PF, ZF, SF, OF) ← ADD_FLAGS(SRC, 1, 0);
+DST ← result;                    (* CF is not changed *)
 ```
 
 **Description**
 
-`INC` adds one to its destination modulo the operand width. It updates
-the status flags as an addition of one would, except that `CF` keeps its
-old value. Zero becomes one and the maximum unsigned value wraps to zero.
+Adds one to the source and writes the result to the destination. It updates
+flags as an addition of one, except that `CF` is preserved. The result wraps
+modulo the operand width. `INC r5,r5` is explicit in-place form.
 
 **Flags Affected**
 
-`PF`, `ZF`, `SF`, and `OF` are set by `ADD_FLAGS(DEST, 1, 0)`. `CF` is
+`PF`, `ZF`, `SF`, and `OF` are set by `ADD_FLAGS(SRC, 1, 0)`. `CF` is
 unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for an invalid width/role, reserved encoding, or too many memory
+operands. `#PF` if a required memory access fails.
 
 ## IREM — Signed Remainder
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `C9` | `IREM r32, r/m32` | Signed remainder of r32 by r/m32, overwriting r32 |
+| `14` | `IREM dividend,divisor,dst` | Signed remainder of dividend by divisor into dst |
 
-RX and ModR/M are mandatory. `reg` names the dividend and result;
-`r/m` names the divisor.
+`IREM` is dword-only. `dividend` and `divisor` are readable dword sources;
+`dst` is a writable dword register or memory. Byte data operands raise `#UD`.
 
 **Operation**
 
 ```text
-dividend ← Signed32(DEST);
-divisor ← Signed32(SRC);
+dividend ← Signed32(SRC1);
+divisor ← Signed32(SRC2);
 IF divisor = 0 THEN raise #DE; FI;
 q ← truncate_toward_zero(Widen32to64(dividend) / Widen32to64(divisor));
 remainder ← Widen32to64(dividend) − q × Widen32to64(divisor);
-DEST ← Low32(remainder);
+DST ← Low32(remainder);
 CF ← 0;  PF ← 0;  ZF ← 0;  SF ← 0;  OF ← 0;
 ```
 
 **Description**
 
-`IREM` computes the signed remainder corresponding to truncating division
-toward zero. The remainder has the sign of the dividend, or is zero when
-the dividend is exactly divisible. It is an independent instruction, not
-a second result of `IDIV`.
-
-`IREM` raises `#DE` only for a zero divisor. In the `−2,147,483,648 / −1`
-case the remainder is zero and `IREM` completes without raising `#DE`,
-even though `IDIV` raises `#DE` because its quotient does not fit. On
-success all condition flags are cleared; on `#DE` they are unchanged.
+Computes the signed remainder corresponding to division truncating toward
+zero. The remainder has the sign of the dividend, or is zero when the
+dividend is exactly divisible. It raises `#DE` only for a zero divisor;
+`INT_MIN IREM −1` returns remainder zero. It is independent of `IDIV`.
 
 **Flags Affected**
 
-On successful completion, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared.
-On `#DE`, flags are unchanged.
+On success, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared. On `#DE`, flags
+are unchanged.
 
 **Exceptions**
 
-`#DE` for a zero divisor. `#UD` for an illegal encoding. `#PF` if the
-divisor is a memory operand that cannot be read.
+`#DE` for a zero divisor. `#UD` for a byte data operand, invalid width/role, or
+reserved encoding. `#PF` if a required memory access fails.
 
 ## JMP — Jump
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `90` | `JMP rel32` | Jump relative to next EIP |
-| `91 /0` | `JMP r/m32` | Jump to dword register or memory target |
+| `15` | `JMP target` | Transfer control to a relative, absolute, register, or memory target |
 
-The `91` form uses RX and ModR/M. A `PRED cc` prefix before either form is
-the conditional branch facility of this architecture.
+`target` may be `REL32`, absolute `imm32`, `reg32`, or `mem32`. Byte targets
+raise `#UD`. The old separate relative and register/memory opcodes are
+removed; a `PRED cc` prefix makes the jump conditional.
 
 **Operation**
 
 ```text
 nextEIP ← EIP + length(instruction);        (* includes any prefix *)
-IF relative form THEN
+IF operand is REL32 THEN
     EIP ← nextEIP + SignExtend32(rel32);    (* modulo 2^32 *)
 ELSE
-    EIP ← SRC;                              (* 32-bit target *)
+    EIP ← SRC;                              (* absolute imm32, reg32, or mem32 *)
 FI;
 ```
 
 **Description**
 
-`JMP` unconditionally transfers control to a near target when it executes.
-With a true predicate prefix it is a conditional jump; with a false prefix
-it is a NOP and the memory target of an indirect form is not read. The
-relative form adds a sign-extended `rel32` to the address following the
-complete instruction, including the one-byte prefix when present.
-
-The indirect form uses a dword register or memory operand as the new `EIP`.
-For `JMP r/m32`, ModR/M `reg` is reserved as `/0`. A memory target is read
-completely before `EIP` is changed. `JMP` does not push a return address
-and cannot change privilege level or select another address space.
+Unconditionally transfers control to a near target when executed. A `REL32`
+target is relative to the end of the complete instruction, including a
+prefix. `imm32` is an absolute target; `reg32` and `mem32` are indirect
+targets. A memory target is read before EIP changes. `JMP` does not push a
+return address. A false predicate skips an indirect target read and branch.
 
 **Flags Affected**
 
@@ -521,7 +469,6 @@ None.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if an indirect target memory operand cannot be read, or if fetching the
-target instruction faults. A fault before the transfer leaves `EIP`
-unchanged. A false predicate skips the indirect read and branch.
+`#UD` for a byte target, invalid target class, or reserved encoding. `#PF`
+if an indirect target memory read faults or target instruction fetch faults.
+A fault before transfer leaves EIP unchanged.

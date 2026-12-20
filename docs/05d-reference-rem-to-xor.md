@@ -2,59 +2,55 @@
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `C7` | `REM r32, r/m32` | Unsigned remainder of r32 by r/m32, overwriting r32 |
+| `22` | `REM dividend,divisor,dst` | Unsigned remainder of dividend by divisor into dst |
 
-RX and ModR/M are mandatory. `reg` names the dividend and remainder
-register; `r/m` names the divisor.
+`REM` is dword-only and non-destructive. Both sources are readable dword
+values and `dst` is `reg32` or `mem32`. Byte data operands raise `#UD`.
 
 **Operation**
 
 ```text
-dividend ← ZeroExtend32(DEST);
-divisor ← ZeroExtend32(SRC);
+dividend ← ZeroExtend32(SRC1);
+divisor ← ZeroExtend32(SRC2);
 IF divisor = 0 THEN raise #DE; FI;
-remainder ← dividend MOD divisor;  (* floor division remainder *)
-DEST ← remainder;
+remainder ← dividend MOD divisor;
+DST ← remainder;
 CF ← 0;  PF ← 0;  ZF ← 0;  SF ← 0;  OF ← 0;
 ```
 
 **Description**
 
-`REM` computes the unsigned remainder of the old destination dword divided
-by the source dword and writes it back to the destination. It is an
-independent instruction, not the second result of `DIV`. The dividend is
-one dword; there is no implicit high-half register or `CDQ`.
-
-The remainder is always less than the nonzero divisor and fits in 32 bits.
-A zero divisor raises `#DE`. On success all condition flags are cleared;
-on `#DE` flags are unchanged. A false predicate skips the division and
-suppresses `#DE`.
+Computes the unsigned remainder of the first source dword divided by the
+second and writes it to the destination. It is independent of `DIV`. A zero
+divisor raises `#DE`; on `#DE` flags are unchanged.
 
 **Flags Affected**
 
-On successful completion, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared.
-On `#DE`, flags are unchanged.
+On success, `CF`, `PF`, `ZF`, `SF`, and `OF` are cleared. On `#DE`, flags
+are unchanged.
 
 **Exceptions**
 
-`#DE` for a zero divisor. `#UD` for an illegal encoding. `#PF` if the
-divisor is a memory operand that cannot be read.
+`#DE` for a zero divisor. `#UD` for a byte data operand, invalid width/role, or
+reserved encoding. `#PF` if a required memory access fails.
 
 ## RET — Return from Procedure
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `94` | `RET` | Pop the return EIP from the `r2` stack |
-| `95` | `RET imm32` | Pop the return EIP and release imm32 argument bytes |
+| `23` | `RET` | Pop the return EIP from the r2 stack |
+| `2F` | `RET imm32` | Pop the return EIP and release imm32 argument bytes |
 
-`RET` has no RX or ModR/M. A predicate prefix is allowed and makes the
-return conditional.
+`RET` has no operand and uses opcode `23H`. The stack-adjustment form uses
+opcode `2FH` and exactly one `imm32` operand; `imm8` and other operands are
+invalid. Both forms use implicit `r2/rSP`. The old RX/opcode encoding is
+removed.
 
 **Operation**
 
 ```text
 returnEIP ← Read32(r2);
-r2 ← r2 + 4;                      (* modulo 2^32 *)
+r2 ← r2 + 4;
 EIP ← returnEIP;
 IF imm32 form THEN
     r2 ← r2 + imm32;              (* unsigned, modulo 2^32 *)
@@ -63,19 +59,12 @@ FI;
 
 **Description**
 
-`RET` reads a 32-bit return address from the top of stack at `r2/rSP`,
-advances `r2` by four, and loads the value into `EIP`. The immediate form
-then adds an unsigned 32-bit immediate to `r2`, allowing a near return to
-discard argument dwords pushed by the caller. The immediate is data, not
-an operand-size selector; its width is 32 bits in both encoding and
-arithmetic. The total stack-pointer increment, including the four-byte
-return-address pop, is `4 + imm32` bytes.
-
-Only a near return is defined. There is no far return, segment reload,
-stack switch, or privilege-level change on `RET`. The return target must
-be a valid 32-bit virtual address in the current address space. A false
-predicate skips the stack read, stack-pointer changes, and transfer; it
-also suppresses the target fetch.
+Reads a 32-bit return address from the top of the `r2/rSP` stack, advances
+`r2` by four, and loads the return address into EIP. The second form then
+adds the dword immediate to `r2` to discard argument bytes. The total
+increment is `4 + imm32`. Only a near return exists; no segment reload,
+stack switch, or privilege change occurs. A false predicate skips the stack
+read and transfer.
 
 **Flags Affected**
 
@@ -83,432 +72,370 @@ None.
 
 **Exceptions**
 
-`#PF` if the return-address read from the stack cannot be completed, or if
-fetching the target instruction faults. `#UD` cannot be raised for either
-defined form.
+`#UD` for an operand or opcode combination other than the two defined
+schemas. `#PF` if the return-address read or target fetch faults.
 
 ## ROL — Rotate Left
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `60` | `ROL r/m8, rXL` | Rotate byte left by an explicit register count |
-| `61` | `ROL r/m32, rXL` | Rotate dword left by an explicit register count |
-| `30 /0` | `ROL r/m8, imm8` | Rotate byte left by immediate count |
-| `31 /0` | `ROL r/m32, imm8` | Rotate dword left by immediate count |
+| `24` | `ROL value,count,dst` | Rotate a byte or dword left by a control count |
 
-RX and ModR/M are mandatory. For `60` and `61`, ModR/M `reg` selects the
-`rXL` count register and `r/m` selects the destination. For `30` and `31`,
-`reg` is the fixed `/0` extension and the immediate supplies the count.
+`ROL` is byte-or-dword; `dst` selects the data width and `value` must match
+it. `count` is a width-neutral control value from a register, memory, or
+immediate; only its low five bits are used. The old two-operand and
+CL-style forms are removed.
 
 **Operation**
 
 ```text
-count ← CountSource AND 31;       (* CountSource is rXL value or imm8 *)
+v ← SRC1;
+count ← CountSource AND 31;
 IF count ≠ 0 THEN
     REPEAT count TIMES
-        temp ← MostSignificantBit(DEST);
-        DEST ← (DEST << 1) OR temp;
+        temp ← MostSignificantBit(v);
+        v ← (v << 1) OR temp;
         CF ← temp;
     OD;
-    IF count = 1 THEN
-        OF ← MostSignificantBit(DEST) XOR CF;
-    ELSE
-        OF ← 0;
-    FI;
+    DST ← v;
+    IF count = 1 THEN OF ← MostSignificantBit(DST) XOR CF;
+    ELSE OF ← 0; FI;
 FI;
 (* PF, ZF, and SF are unchanged *)
 ```
 
 **Description**
 
-`ROL` rotates the bits of its destination left within the operand width.
-The most significant bit leaving the top enters bit 0; `CF` receives a copy
-of that bit. The count is an immediate byte or the low byte of any general
-register, masked to five bits. The count is read before any destination
-write, so the count register may also be the destination register. Repeated
-single-bit rotations define the result for every masked count, including
-multiples of the operand width.
-
-A zero masked count changes no destination bit and no flag. For a nonzero
-count, `CF` is the last bit rotated out. `OF` is `MSB(result) XOR CF` for
-count one and is cleared for any other nonzero count. `PF`, `ZF`, and `SF`
-are unchanged, so a rotate cannot set the zero or sign flag.
+Rotates the value bits left within the selected width. The bit leaving the
+top enters bit 0 and is copied to `CF`. The count is read before any
+destination write; a memory count is a separate memory operand. A zero
+masked count leaves the result and all flags unchanged. For any nonzero
+count, `OF` is `MSB(result) XOR CF` when count is one and is cleared for
+other counts. `PF`, `ZF`, and `SF` are unchanged.
 
 **Flags Affected**
 
-For a nonzero masked count, `CF` and `OF` are written as shown. For a zero
-masked count, all flags are unchanged. `PF`, `ZF`, and `SF` are unchanged.
+For a nonzero count, `CF` and `OF` are written; for count zero, no flags
+change. `PF`, `ZF`, and `SF` are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for an invalid data width, invalid role, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## ROR — Rotate Right
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `62` | `ROR r/m8, rXL` | Rotate byte right by an explicit register count |
-| `63` | `ROR r/m32, rXL` | Rotate dword right by an explicit register count |
-| `30 /1` | `ROR r/m8, imm8` | Rotate byte right by immediate count |
-| `31 /1` | `ROR r/m32, imm8` | Rotate dword right by immediate count |
+| `25` | `ROR value,count,dst` | Rotate a byte or dword right by a control count |
 
-RX and ModR/M are mandatory. For `62` and `63`, ModR/M `reg` selects the
-`rXL` count register and `r/m` selects the destination. For `30` and `31`,
-`reg` is the fixed `/1` extension and the immediate supplies the count.
+`ROR` is byte-or-dword; `value` and `dst` must match the width selected by
+`dst`. `count` is a width-neutral control value; only its low five bits are
+used.
 
 **Operation**
 
 ```text
+v ← SRC1;
 count ← CountSource AND 31;
 IF count ≠ 0 THEN
     REPEAT count TIMES
-        temp ← LeastSignificantBit(DEST);
-        DEST ← (DEST >>> 1) OR (temp << (Width−1));
+        temp ← LeastSignificantBit(v);
+        v ← (v >>> 1) OR (temp << (Width−1));
         CF ← temp;
     OD;
+    DST ← v;
     IF count = 1 THEN
-        OF ← MostSignificantBit(DEST) XOR Bit(DEST, Width−2);
-    ELSE
-        OF ← 0;
-    FI;
+        OF ← MostSignificantBit(DST) XOR Bit(DST, Width−2);
+    ELSE OF ← 0; FI;
 FI;
 (* PF, ZF, and SF are unchanged *)
 ```
 
 **Description**
 
-`ROR` rotates the destination bits right within the operand width. The
-least significant bit leaving the bottom enters the most significant bit;
-`CF` receives a copy of that bit. The count is an immediate byte or the low
-byte of any general register, masked to five bits and read before any
-destination write. A zero masked count changes no state. For a nonzero
-count, `OF` is the XOR of the two most significant bits of the result when
-the count is one, and is cleared for any other nonzero count. `PF`, `ZF`,
-and `SF` are unchanged.
+Rotates the value bits right within the selected width. The bit leaving the
+bottom enters the top and is copied to `CF`. A zero masked count leaves the
+value and flags unchanged. For nonzero count, `OF` is the XOR of the two
+most significant result bits when count is one and is zero otherwise.
+`PF`, `ZF`, and `SF` are unchanged.
 
 **Flags Affected**
 
-For a nonzero masked count, `CF` and `OF` are written as shown. For a zero
-masked count, all flags are unchanged. `PF`, `ZF`, and `SF` are unchanged.
+For a nonzero count, `CF` and `OF` are written; for count zero, no flags
+change. `PF`, `ZF`, and `SF` are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for an invalid data width, invalid role, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## RVF — Reverse Flags by Mask
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `6C` | `RVF imm32` | Complement defined EFLAGS bits selected by immediate mask |
-| `6F /0` | `RVF r32` | Complement defined EFLAGS bits selected by register mask |
+| `26` | `RVF mask` | Complement defined EFLAGS bits selected by a dword mask |
 
-The `6F` form uses RX and ModR/M with `mod = 11` and `reg = /0`; `r/m`
-selects the mask register. `6C` has no RX or ModR/M.
+`mask` is a dword register, memory dword, `imm32`, or sign-extended `imm8`.
+The destination is implicit EFLAGS.
 
 **Operation**
 
 ```text
-mask ← SRC AND 000008C5H;         (* defined bits only *)
+mask ← SRC AND 000008C5H;
 EFLAGS ← EFLAGS XOR mask;
 ```
 
 **Description**
 
-`RVF` reverses each defined flag selected by its dword mask and leaves the
-other flags unchanged. Bit 0 selects `CF`, bit 2 selects `PF`, bit 6
-selects `ZF`, bit 7 selects `SF`, and bit 11 selects `OF`. Reserved mask
-bits and reserved EFLAGS bits are unaffected. This is also known as the
-complement or toggle operation; the mnemonic is spelled `RVF`.
+Reverses each defined flag selected by the dword mask and leaves other
+flags unchanged. Bit 0 selects `CF`, bit 2 `PF`, bit 6 `ZF`, bit 7 `SF`,
+and bit 11 `OF`. Reserved bits are ignored. It is also called the toggle or
+complement operation.
 
 **Flags Affected**
 
-Only the defined bits selected by `mask AND 000008C5H` are toggled. All
-other `EFLAGS` bits are unchanged.
+Only defined bits selected by `mask AND 000008C5H` are toggled. All other
+EFLAGS bits are unchanged.
 
 **Exceptions**
 
-`#UD` for a reserved ModR/M form, nonzero `reg`, nonzero unused RX field,
-or illegal encoding of the register form.
+`#UD` for an invalid operand class, width, or reserved encoding. `#PF` if a
+memory mask cannot be read.
 
 ## SAR — Shift Arithmetic Right
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `68` | `SAR r/m8, rXL` | Arithmetic shift right by an explicit register count |
-| `69` | `SAR r/m32, rXL` | Arithmetic shift right by an explicit register count |
-| `30 /7` | `SAR r/m8, imm8` | Arithmetic shift right by immediate count |
-| `31 /7` | `SAR r/m32, imm8` | Arithmetic shift right by immediate count |
+| `27` | `SAR value,count,dst` | Shift a byte or dword right, replicating the sign |
 
-RX and ModR/M are mandatory. For `68` and `69`, ModR/M `reg` selects the
-`rXL` count register and `r/m` selects the destination. For `30` and `31`,
-`reg` is the fixed `/7` extension and the immediate supplies the count.
+`SAR` is byte-or-dword; `value` and `dst` match the width selected by `dst`.
+`count` is a width-neutral control value from a register, memory, or
+immediate; only its low five bits are used.
 
 **Operation**
 
 ```text
+v ← SRC1;
 count ← CountSource AND 31;
 IF count ≠ 0 THEN
-    sign ← MostSignificantBit(DEST);             (* original sign *)
+    sign ← MostSignificantBit(v);
     REPEAT count TIMES
-        CF ← LeastSignificantBit(DEST);
-        DEST ← (DEST >>> 1) OR (sign << (Width−1));
+        CF ← LeastSignificantBit(v);
+        v ← (v >>> 1) OR (sign << (Width−1));
     OD;
+    DST ← v;
     SF ← sign;
-    ZF ← (DEST = 0);
-    PF ← EvenParity(LowByte(DEST));
+    ZF ← (DST = 0);
+    PF ← EvenParity(LowByte(DST));
     OF ← 0;
 FI;
 ```
 
 **Description**
 
-`SAR` shifts its destination right by the masked count, replicating the
-original most significant bit into each vacated upper position. Thus a
-negative value remains negative and a nonnegative value remains
-nonnegative. Shifting by a count at least as large as the width fills the
-destination with its original sign bit. `CF` is the last bit shifted out:
-after the value has become all zeros it is zero, and after a negative value
-has become all ones it is one.
-
-A zero masked count leaves the destination and all flags unchanged. For a
-nonzero count, `SF` is the resulting sign, `ZF` reports whether the result
-is zero, `PF` describes its low byte, and `OF` is cleared. The count is
-read before a destination write, so the count register may alias the
-destination.
+Shifts the value right, filling vacated upper positions with the original
+sign bit. For a count at least the width, the result becomes all copies of
+the sign bit. `CF` is the last bit shifted out. A zero masked count leaves
+the value and all flags unchanged. For nonzero count, `SF` is the resulting
+sign, `ZF` reports zero, `PF` describes the low byte, and `OF` is cleared.
+The count is read before any destination write.
 
 **Flags Affected**
 
-For a nonzero masked count, `CF`, `PF`, `ZF`, `SF`, and `OF` are written
-as shown. For a zero masked count, all flags are unchanged.
+For nonzero count, `CF`, `PF`, `ZF`, `SF`, and `OF` are written as shown;
+for count zero, no flags change.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for an invalid data width, invalid role, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## SBB — Subtract with Borrow
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `0C` | `SBB r/m8, r8` | Subtract byte register and borrow from r/m8 |
-| `0D` | `SBB r/m32, r32` | Subtract dword register and borrow from r/m32 |
-| `0E` | `SBB r8, r/m8` | Subtract r/m8 and borrow from byte register |
-| `0F` | `SBB r32, r/m32` | Subtract r/m32 and borrow from dword register |
-| `20 /3` | `SBB r/m8, imm8` | Subtract immediate byte and borrow from r/m8 |
-| `21 /3` | `SBB r/m32, imm32` | Subtract immediate dword and borrow from r/m32 |
-| `22 /3` | `SBB r/m32, imm8` | Subtract sign-extended imm8 and borrow from r/m32 |
+| `28` | `SBB src1,src2,dst` | Subtract src2 and old CF from src1 into dst |
 
-Each row uses ModR/M and its mandatory RX byte.
+`SBB` is byte-or-dword; `dst` selects the width. `imm8` is sign-extended
+when the operation is dword. The old two-operand forms are removed.
 
 **Operation**
 
 ```text
-a ← DEST;
-b ← SRC;                         (* imm8 is sign-extended when DEST is dword *)
+a ← SRC1;  b ← SRC2;
 (result, CF, PF, ZF, SF, OF) ← SUB_FLAGS(a, b, CF);
-DEST ← result;
+DST ← result;
 ```
 
 **Description**
 
-`SBB` subtracts the source and the old `CF` from the destination. It is the
-borrow-propagating companion of `ADD`/`ADC` for multi-dword unsigned
-arithmetic. The source is not changed. An 8-bit immediate is sign-extended
-when the destination is a dword.
+Subtracts the second source and the old borrow `CF` from the first source
+and writes the result to the destination. It is the borrow-propagating
+companion of `ADC` in multi-dword unsigned arithmetic. The sources are
+unchanged.
 
 **Flags Affected**
 
-`CF`, `PF`, `ZF`, `SF`, and `OF` are written by `SUB_FLAGS` using the old
+`CF`, `PF`, `ZF`, `SF`, and `OF` are written by `SUB_FLAGS` with the old
 `CF` as borrow-in. All other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a memory operand cannot be read or
-written.
+`#UD` for an invalid encoding, width mismatch, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## SHL — Shift Left
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `64` | `SHL r/m8, rXL` | Logical shift left by an explicit register count |
-| `65` | `SHL r/m32, rXL` | Logical shift left by an explicit register count |
-| `30 /4` | `SHL r/m8, imm8` | Logical shift left by immediate count |
-| `31 /4` | `SHL r/m32, imm8` | Logical shift left by immediate count |
+| `29` | `SHL value,count,dst` | Logical shift left by a control count |
 
-`SAL` is an assembler alias for `SHL` and uses the same encodings. RX and
-ModR/M are mandatory. For `64` and `65`, `reg` selects the `rXL` count
-register and `r/m` selects the destination. For `30` and `31`, `reg` is
-the fixed `/4` extension and the immediate supplies the count.
+`SAL` is an assembler alias for `SHL`; it uses the same opcode and is not a
+separate family. `SHL` is byte-or-dword; `value` and `dst` match the width
+selected by `dst`. The count is a width-neutral control value; only its low
+five bits are used.
 
 **Operation**
 
 ```text
+v ← SRC1;
 count ← CountSource AND 31;
 IF count ≠ 0 THEN
     REPEAT count TIMES
-        temp ← MostSignificantBit(DEST);
-        DEST ← (DEST << 1) AND WidthMask;
+        temp ← MostSignificantBit(v);
+        v ← (v << 1) AND WidthMask;
         CF ← temp;
     OD;
-    SF ← MostSignificantBit(DEST);
-    ZF ← (DEST = 0);
-    PF ← EvenParity(LowByte(DEST));
-    IF count = 1 THEN
-        OF ← MostSignificantBit(DEST) XOR CF;
-    ELSE
-        OF ← 0;
-    FI;
+    DST ← v;
+    SF ← MostSignificantBit(DST);
+    ZF ← (DST = 0);
+    PF ← EvenParity(LowByte(DST));
+    IF count = 1 THEN OF ← MostSignificantBit(DST) XOR CF;
+    ELSE OF ← 0; FI;
 FI;
 ```
 
 **Description**
 
-`SHL` shifts the destination left, inserting zeros into bit 0 and
-discarding the most significant bit. The count is an immediate byte or
-the low byte of any general register, masked to five bits and read before
-any destination write. A zero masked count changes no destination bit and
-no flag. For a nonzero count, `CF` is the last bit shifted out, `SF`, `ZF`,
+Shifts the value left, inserting zero at bit 0 and discarding the most
+significant bit. A zero masked count leaves the value and all flags
+unchanged. For nonzero count, `CF` is the last bit shifted out, `SF`, `ZF`,
 and `PF` describe the result, and `OF` is `MSB(result) XOR CF` for count one
-and is cleared for larger counts.
-
-A byte shifted left by exactly eight places produces zero, but `CF` is the
-original bit 0, the eighth bit shifted out. For masked counts from 9
-through 31, `CF` is zero because later outgoing bits are the zeros that
-entered after the original bits were exhausted.
+and cleared for larger counts. The count is read before any destination
+write.
 
 **Flags Affected**
 
-For a nonzero masked count, `CF`, `PF`, `ZF`, `SF`, and `OF` are written
-as shown. For a zero masked count, all flags are unchanged.
+For nonzero count, `CF`, `PF`, `ZF`, `SF`, and `OF` are written as shown;
+for count zero, no flags change.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for an invalid data width, invalid role, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## SHR — Shift Right Logical
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `66` | `SHR r/m8, rXL` | Logical shift right by an explicit register count |
-| `67` | `SHR r/m32, rXL` | Logical shift right by an explicit register count |
-| `30 /5` | `SHR r/m8, imm8` | Logical shift right by immediate count |
-| `31 /5` | `SHR r/m32, imm8` | Logical shift right by immediate count |
+| `2A` | `SHR value,count,dst` | Logical shift right by a control count |
 
-RX and ModR/M are mandatory. For `66` and `67`, `reg` selects the `rXL`
-count register and `r/m` selects the destination. For `30` and `31`, `reg`
-is the fixed `/5` extension and the immediate supplies the count.
+`SHR` is byte-or-dword; `value` and `dst` match the width selected by `dst`.
+The count is a width-neutral control value; only its low five bits are used.
 
 **Operation**
 
 ```text
+v ← SRC1;
 count ← CountSource AND 31;
 IF count ≠ 0 THEN
-    originalMSB ← MostSignificantBit(DEST);
+    originalMSB ← MostSignificantBit(v);
     REPEAT count TIMES
-        temp ← LeastSignificantBit(DEST);
-        DEST ← DEST >>> 1;                      (* zero-filled *)
+        temp ← LeastSignificantBit(v);
+        v ← v >>> 1;
         CF ← temp;
     OD;
-    SF ← MostSignificantBit(DEST);
-    ZF ← (DEST = 0);
-    PF ← EvenParity(LowByte(DEST));
+    DST ← v;
+    SF ← MostSignificantBit(DST);
+    ZF ← (DST = 0);
+    PF ← EvenParity(LowByte(DST));
     IF count = 1 THEN OF ← originalMSB; ELSE OF ← 0; FI;
 FI;
 ```
 
 **Description**
 
-`SHR` shifts the destination right, inserting zeros into the most
-significant bit and discarding the least significant bit. The count is an
-immediate byte or the low byte of any general register, masked to five bits
-and read before any destination write. The zero-count case leaves the
-destination and flags unchanged.
-
-For a nonzero count, `CF` is the last bit shifted out, `SF` is zero because
-the top bit is filled with zero, `ZF` and `PF` describe the result, and
-`OF` is the original most significant bit for count one and is cleared for
-larger counts. For a count at least as large as the width, the destination
-becomes zero and `CF` is the last zero/one bit shifted out by the defined
-loop.
+Shifts the value right, inserting zero at the most significant bit and
+discarding the least significant bit. A zero masked count leaves the value
+and flags unchanged. For nonzero count, `CF` is the last bit shifted out,
+`SF` is zero because the top bit receives zero, `ZF` and `PF` describe the
+result, and `OF` is the original most significant bit for count one and is
+cleared for larger counts. The count is read before any destination write.
 
 **Flags Affected**
 
-For a nonzero masked count, `CF`, `PF`, `ZF`, `SF`, and `OF` are written
-as shown. For a zero masked count, all flags are unchanged.
+For nonzero count, `CF`, `PF`, `ZF`, `SF`, and `OF` are written as shown;
+for count zero, no flags change.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for an invalid data width, invalid role, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## STF — Set Flags by Mask
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `6B` | `STF imm32` | Set defined EFLAGS bits selected by immediate mask |
-| `6E /0` | `STF r32` | Set defined EFLAGS bits selected by register mask |
+| `2B` | `STF mask` | Set defined EFLAGS bits selected by a dword mask |
 
-The `6E` form uses RX and ModR/M with `mod = 11` and `reg = /0`; `r/m`
-selects the mask register. `6B` has no RX or ModR/M.
+`mask` is a dword register, memory dword, `imm32`, or sign-extended `imm8`.
+The destination is implicit EFLAGS.
 
 **Operation**
 
 ```text
-mask ← SRC AND 000008C5H;         (* defined bits only *)
+mask ← SRC AND 000008C5H;
 EFLAGS ← EFLAGS OR mask;
 ```
 
 **Description**
 
-`STF` sets each defined flag selected by its dword mask and leaves the
-others unchanged. Bit 0 selects `CF`, bit 2 selects `PF`, bit 6 selects
-`ZF`, bit 7 selects `SF`, and bit 11 selects `OF`. Reserved mask bits are
-ignored. A zero mask changes nothing. The instruction performs no
-arithmetic flag calculation.
+Sets each defined flag selected by the dword mask and leaves other flags
+unchanged. Bit 0 selects `CF`, bit 2 `PF`, bit 6 `ZF`, bit 7 `SF`, and
+bit 11 `OF`. Reserved bits are ignored. A zero mask changes nothing.
 
 **Flags Affected**
 
-Only the defined bits selected by `mask AND 000008C5H` are set. All other
-`EFLAGS` bits are unchanged.
+Only defined bits selected by `mask AND 000008C5H` are set. All other
+EFLAGS bits are unchanged.
 
 **Exceptions**
 
-`#UD` for a reserved ModR/M form, nonzero `reg`, nonzero unused RX field,
-or illegal encoding of the register form.
+`#UD` for an invalid operand class, width, or reserved encoding. `#PF` if a
+memory mask cannot be read.
 
 ## SUB — Subtract
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `14` | `SUB r/m8, r8` | Subtract byte register from r/m8 |
-| `15` | `SUB r/m32, r32` | Subtract dword register from r/m32 |
-| `16` | `SUB r8, r/m8` | Subtract r/m8 from byte register |
-| `17` | `SUB r32, r/m32` | Subtract r/m32 from dword register |
-| `20 /5` | `SUB r/m8, imm8` | Subtract immediate byte from r/m8 |
-| `21 /5` | `SUB r/m32, imm32` | Subtract immediate dword from r/m32 |
-| `22 /5` | `SUB r/m32, imm8` | Subtract sign-extended imm8 from r/m32 |
+| `2C` | `SUB src1,src2,dst` | Subtract src2 from src1 into dst |
 
-Each row uses ModR/M and its mandatory RX byte.
+`SUB` is byte-or-dword; `dst` selects the width. `imm8` is sign-extended
+when the operation is dword. The old two-operand forms are removed.
 
 **Operation**
 
 ```text
-a ← DEST;
-b ← SRC;                         (* imm8 is sign-extended when DEST is dword *)
-(result, CF, PF, ZF, SF, OF) ← SUB_FLAGS(a, b, 0);
-DEST ← result;
+(result, CF, PF, ZF, SF, OF) ← SUB_FLAGS(SRC1, SRC2, 0);
+DST ← result;
 ```
 
 **Description**
 
-`SUB` subtracts the source from the destination and stores the result in
-the destination. Unsigned borrow appears in `CF`; signed overflow appears
-in `OF`. The source is unchanged. The destination may be a register or
-memory byte or dword. Immediate values are extended to the destination
-width as described for `ADD`.
+Subtracts the second source from the first and writes the result to the
+destination. Unsigned borrow appears in `CF`; signed overflow in `OF`. The
+sources are unchanged.
 
 **Flags Affected**
 
@@ -517,39 +444,37 @@ zero. All other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a memory operand cannot be read or
-written.
+`#UD` for an invalid encoding, width mismatch, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## TEST — Logical Compare
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `23` | `TEST r/m8, r8` | AND byte register with r/m8 for flags only |
-| `24` | `TEST r/m32, r32` | AND dword register with r/m32 for flags only |
-| `25 /0` | `TEST r/m8, imm8` | AND immediate byte with r/m8 for flags only |
-| `26 /0` | `TEST r/m32, imm32` | AND immediate dword with r/m32 for flags only |
+| `2D` | `TEST src1,src2` | Bitwise AND for flags only; no result destination |
 
-RX and ModR/M are mandatory.
+`TEST` is byte-or-dword and has no result destination. The first
+non-immediate source selects the width; if both are immediate, two `imm8`
+select byte and two `imm32` select dword. Mixing immediate widths raises
+`#UD`. `imm8` is sign-extended in a dword test.
 
 **Operation**
 
 ```text
-result ← DEST AND SRC;
+result ← SRC1 AND SRC2;
 CF ← 0;  OF ← 0;
 SF ← SignBit(result);
 ZF ← (result = 0);
 PF ← EvenParity(LowByte(result));
-(* result is discarded; operands are unchanged *)
+(* result is discarded; both sources are unchanged *)
 ```
 
 **Description**
 
-`TEST` performs a bitwise AND of its operands and sets the logical flags
-without storing the result. Neither a register nor a memory destination
-is written; a memory source is only read. It is used to test selected bits:
-`ZF` is set when no tested bit is one. The register source may be on either
-side because AND is commutative; immediate forms use `reg = /0` and select
-the r/m operand as the destination field for encoding purposes only.
+Performs a bitwise AND of the two sources and sets logical flags without
+writing a result. Neither source is modified. Both sources may be memory or
+immediate, subject to the two-memory limit. The old immediate-specific
+opcode group is removed.
 
 **Flags Affected**
 
@@ -558,28 +483,23 @@ result. All other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read.
+`#UD` for an invalid width combination, invalid encoding, or more than two
+memory operands. `#PF` if a required memory access fails.
 
 ## XOR — Logical Exclusive OR
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `18` | `XOR r/m8, r8` | Bitwise XOR byte register with r/m8 |
-| `19` | `XOR r/m32, r32` | Bitwise XOR dword register with r/m32 |
-| `1A` | `XOR r8, r/m8` | Bitwise XOR r/m8 with byte register |
-| `1B` | `XOR r32, r/m32` | Bitwise XOR r/m32 with dword register |
-| `20 /6` | `XOR r/m8, imm8` | Bitwise XOR r/m8 with immediate |
-| `21 /6` | `XOR r/m32, imm32` | Bitwise XOR r/m32 with immediate dword |
-| `22 /6` | `XOR r/m32, imm8` | Bitwise XOR r/m32 with sign-extended imm8 |
+| `2E` | `XOR src1,src2,dst` | Bitwise XOR of two operands into dst |
 
-Each row uses ModR/M and its mandatory RX byte.
+`XOR` is byte-or-dword; `dst` selects the width. `imm8` is sign-extended
+when the operation is dword.
 
 **Operation**
 
 ```text
-result ← DEST XOR SRC;
-DEST ← result;
+result ← SRC1 XOR SRC2;
+DST ← result;
 CF ← 0;  OF ← 0;
 SF ← SignBit(result);
 ZF ← (result = 0);
@@ -588,18 +508,16 @@ PF ← EvenParity(LowByte(result));
 
 **Description**
 
-`XOR` sets each destination bit to one when the corresponding destination
-and source bits differ. It is used for bit toggling, parity construction,
-and clearing a register by XORing it with itself. Immediate operands are
-extended to the destination width before the operation. The source is
-unchanged.
+Sets each destination bit to one exactly when the corresponding source bits
+differ. The sources are unchanged. Immediate sources follow the width rules
+above. The old two-operand forms are removed.
 
 **Flags Affected**
 
-`CF` and `OF` are cleared. `SF`, `ZF`, and `PF` are set from the result.
-All other flags are unchanged.
+`CF` and `OF` are cleared. `SF`, `ZF`, and `PF` are set from the result. All
+other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a memory operand cannot be read or
-written.
+`#UD` for an invalid encoding, width mismatch, or more than two memory
+operands. `#PF` if a required memory access fails.

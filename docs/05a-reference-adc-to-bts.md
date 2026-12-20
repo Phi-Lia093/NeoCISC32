@@ -2,77 +2,60 @@
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `08` | `ADC r/m8, r8` | Add byte register and carry to r/m8 |
-| `09` | `ADC r/m32, r32` | Add dword register and carry to r/m32 |
-| `0A` | `ADC r8, r/m8` | Add r/m8 and carry to byte register |
-| `0B` | `ADC r32, r/m32` | Add r/m32 and carry to dword register |
-| `20 /2` | `ADC r/m8, imm8` | Add immediate byte and carry to r/m8 |
-| `21 /2` | `ADC r/m32, imm32` | Add immediate dword and carry to r/m32 |
-| `22 /2` | `ADC r/m32, imm8` | Add sign-extended imm8 and carry to r/m32 |
+| `00` | `ADC src1,src2,dst` | Add two operands and the old CF into dst |
 
-Each row uses ModR/M and its mandatory RX byte.
+`ADC` is byte-or-dword. `dst` selects the width; all non-immediate data
+operands must match it. `imm8` is a short dword immediate when the width is
+dword. The old `ADC dst,src` form is removed.
 
 **Operation**
 
 ```text
-a ← DEST;
-b ← SRC;                         (* imm8 is sign-extended when DEST is dword *)
+a ← SRC1;  b ← SRC2;
 (result, CF, PF, ZF, SF, OF) ← ADD_FLAGS(a, b, CF);
-DEST ← result;
+DST ← result;
 ```
-
-`ADD_FLAGS` is defined in [Flag-Setting Rules](appendix-a-flag-rules.md#flag-setting-rules).
-A byte register destination is one of `r0L`–`r31L`; only its bits 7:0
-change.
 
 **Description**
 
-`ADC` adds the destination, the source, and the old `CF` as one integer
-operation. It propagates a carry from a preceding addition. The source is
-unchanged. A one-byte `PRED cc` prefix may precede the instruction; a false
-predicate suppresses every write and all data-dependent faults.
+Adds the first source, the second source, and the old `CF` as one operation.
+The carry input is implicit, not an operand. The source operands are
+unchanged. If the destination is a byte register alias, only bits 7:0
+change. The cross-instruction carry sequence uses `ADC` normally; no flags
+other than those listed are changed.
 
 **Flags Affected**
 
-`CF`, `PF`, `ZF`, `SF`, and `OF` are written by `ADD_FLAGS` using the old
-`CF` as carry-in. All other flags, including no other status bits, are
-unchanged.
+`CF`, `PF`, `ZF`, `SF`, and `OF` are written by `ADD_FLAGS` with the old
+`CF` as carry-in. All other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a required memory operand cannot
-be read or written. A false predicate suppresses a data fault from a valid
-instruction.
+`#UD` for an invalid encoding, width mismatch, or invalid operand role.
+`#PF` if a required memory operand cannot be accessed.
 
 ## ADD — Add
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `00` | `ADD r/m8, r8` | Add byte register to r/m8 |
-| `01` | `ADD r/m32, r32` | Add dword register to r/m32 |
-| `02` | `ADD r8, r/m8` | Add r/m8 to byte register |
-| `03` | `ADD r32, r/m32` | Add r/m32 to dword register |
-| `20 /0` | `ADD r/m8, imm8` | Add immediate byte to r/m8 |
-| `21 /0` | `ADD r/m32, imm32` | Add immediate dword to r/m32 |
-| `22 /0` | `ADD r/m32, imm8` | Add sign-extended imm8 to r/m32 |
+| `01` | `ADD src1,src2,dst` | Add two operands into dst |
 
-Each row uses ModR/M and its mandatory RX byte.
+`ADD` is byte-or-dword; `dst` selects the width. All data operands match the
+selected width. `imm8` is sign-extended when the operation is dword.
 
 **Operation**
 
 ```text
-a ← DEST;
-b ← SRC;                         (* imm8 is sign-extended when DEST is dword *)
-(result, CF, PF, ZF, SF, OF) ← ADD_FLAGS(a, b, 0);
-DEST ← result;
+(result, CF, PF, ZF, SF, OF) ← ADD_FLAGS(SRC1, SRC2, 0);
+DST ← result;
 ```
 
 **Description**
 
-`ADD` adds source to destination modulo 2^8 or 2^32 and stores the result
-in the destination. It accepts a register or memory destination and a
-register or immediate source. The three immediate forms differ only in
-immediate width and destination width.
+Adds the two source values modulo the selected operand width and writes the
+result to `dst`. The sources can be registers, memory, immediates, or any
+allowed combination subject to the two-memory limit. `ADD r5,r6,r5` is the
+in-place form. The old two-operand forms are removed.
 
 **Flags Affected**
 
@@ -81,29 +64,23 @@ zero. All other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a required memory operand cannot
-be read or written. A false predicate suppresses a data fault from a valid
-instruction.
+`#UD` for an invalid encoding, width mismatch, or more than two memory
+operand slots. `#PF` if a required memory access fails.
 
 ## AND — Logical AND
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `10` | `AND r/m8, r8` | Bitwise AND byte register with r/m8 |
-| `11` | `AND r/m32, r32` | Bitwise AND dword register with r/m32 |
-| `12` | `AND r8, r/m8` | Bitwise AND r/m8 with byte register |
-| `13` | `AND r32, r/m32` | Bitwise AND r/m32 with dword register |
-| `20 /4` | `AND r/m8, imm8` | Bitwise AND r/m8 with immediate |
-| `21 /4` | `AND r/m32, imm32` | Bitwise AND r/m32 with immediate dword |
-| `22 /4` | `AND r/m32, imm8` | Bitwise AND r/m32 with sign-extended imm8 |
+| `02` | `AND src1,src2,dst` | Bitwise AND of two operands into dst |
 
-Each row uses ModR/M and its mandatory RX byte.
+`AND` is byte-or-dword; `dst` selects the width. `imm8` is sign-extended
+when the operation is dword.
 
 **Operation**
 
 ```text
-result ← DEST AND SRC;
-DEST ← result;
+result ← SRC1 AND SRC2;
+DST ← result;
 CF ← 0;  OF ← 0;
 SF ← SignBit(result);
 ZF ← (result = 0);
@@ -112,49 +89,50 @@ PF ← EvenParity(LowByte(result));
 
 **Description**
 
-`AND` performs a bitwise logical conjunction on each bit position. It is
-the usual instruction for masking selected bits. Every immediate is
-extended to the destination width before the operation.
+Performs a bitwise conjunction. Every source bit participates in the
+corresponding result bit, and the sources are unchanged. The byte form writes
+only bits 7:0 of a register destination. The old two-operand forms are
+removed.
 
 **Flags Affected**
 
-`CF` and `OF` are cleared. `SF`, `ZF`, and `PF` are set from the result.
-All other flags are unchanged.
+`CF` and `OF` are cleared; `SF`, `ZF`, and `PF` are set from the result. All
+other flags are unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if a required memory operand cannot
-be read or written.
+`#UD` for an invalid encoding, width mismatch, or too many memory operands.
+`#PF` if a required memory access fails.
 
 ## BSF — Bit Scan Forward
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `36` | `BSF r32, r/m32` | Find least significant set bit in source |
+| `03` | `BSF src,dst` | Find the least significant set bit in a dword source |
 
-RX and ModR/M are mandatory.
+`BSF` is dword-only: `src` must be a readable dword source and `dst` must be
+`reg32` or `mem32`. A byte register or memory operand raises `#UD`.
 
 **Operation**
 
 ```text
 IF SRC = 0 THEN
-    ZF ← 1;                      (* DEST is unchanged *)
+    ZF ← 1;                      (* DST is not written *)
 ELSE
     ZF ← 0;
     i ← 0;
     WHILE Bit(SRC, i) = 0 DO i ← i + 1; OD;
-    DEST ← i;                    (* 0 ≤ i ≤ 31 *)
+    DST ← i;                    (* 0 ≤ i ≤ 31 *)
 FI;
-(* CF, PF, and SF are unchanged *)
+(* CF, PF, SF, and OF are unchanged *)
 ```
 
 **Description**
 
-`BSF` scans the source dword from bit 0 toward bit 31 and writes the index
-of the first set bit to the destination register. If the source is zero,
-no set bit exists: `ZF` is set and `DEST` is left unchanged. This edition
-defines the zero-source destination value rather than leaving it
-unspecified.
+Scans from bit 0 toward bit 31 and writes the index of the first set bit.
+If the source is zero, `ZF` is set and the destination is left unchanged. If
+the destination is memory, it is not written in the zero-source case. The
+source is not modified.
 
 **Flags Affected**
 
@@ -162,37 +140,37 @@ unspecified.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if the source memory operand cannot
-be read.
+`#UD` for a byte data operand, an invalid role/width, or a reserved encoding.
+`#PF` if a required memory access fails.
 
 ## BSR — Bit Scan Reverse
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `37` | `BSR r32, r/m32` | Find most significant set bit in source |
+| `04` | `BSR src,dst` | Find the most significant set bit in a dword source |
 
-RX and ModR/M are mandatory.
+`BSR` is dword-only: `src` must be a readable dword source and `dst` must be
+`reg32` or `mem32`. Byte data operands raise `#UD`.
 
 **Operation**
 
 ```text
 IF SRC = 0 THEN
-    ZF ← 1;                      (* DEST is unchanged *)
+    ZF ← 1;                      (* DST is not written *)
 ELSE
     ZF ← 0;
     i ← 31;
     WHILE Bit(SRC, i) = 0 DO i ← i − 1; OD;
-    DEST ← i;                    (* 0 ≤ i ≤ 31 *)
+    DST ← i;                    (* 0 ≤ i ≤ 31 *)
 FI;
-(* CF, PF, and SF are unchanged *)
+(* CF, PF, SF, and OF are unchanged *)
 ```
 
 **Description**
 
-`BSR` scans the source dword from bit 31 toward bit 0 and writes the index
-of the first set bit to the destination register. If the source is zero,
-`ZF` is set and the destination is unchanged. `BSF` and `BSR` locate the
-two ends of a nonzero bit run.
+Scans from bit 31 toward bit 0 and writes the index of the first set bit.
+If the source is zero, `ZF` is set and the destination is unchanged; a
+memory destination is not written. The source is not modified.
 
 **Flags Affected**
 
@@ -200,35 +178,35 @@ two ends of a nonzero bit run.
 
 **Exceptions**
 
-`#UD` for an illegal encoding. `#PF` if the source memory operand cannot
-be read.
+`#UD` for a byte data operand, an invalid role/width, or a reserved encoding.
+`#PF` if a required memory access fails.
 
 ## BSWAP — Byte Swap
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `CA /0` | `BSWAP r32` | Reverse the four bytes of a dword register |
+| `05` | `BSWAP src,dst` | Reverse the four bytes of a dword source |
 
-RX and ModR/M are mandatory. The ModR/M form must have `mod = 11`, `reg` =
-`/0`, and a register `r/m`; RX.R is zero and RX.B extends `r/m`.
+`BSWAP` is dword-only and non-destructive. `src` may be any readable dword
+source and `dst` must be `reg32` or `mem32`. Byte data operands raise `#UD`. The
+old single-operand in-place form is removed.
 
 **Operation**
 
 ```text
-temp ← DEST;
-DEST[31:24] ← temp[7:0];
-DEST[23:16] ← temp[15:8];
-DEST[15:8]  ← temp[23:16];
-DEST[7:0]   ← temp[31:24];
+temp ← SRC;
+DST[31:24] ← temp[7:0];
+DST[23:16] ← temp[15:8];
+DST[15:8]  ← temp[23:16];
+DST[7:0]   ← temp[31:24];
 ```
 
 **Description**
 
-`BSWAP` reverses the four bytes of a dword general register. It is useful
-when converting between little-endian and big-endian byte order in
-software. All 32 registers can be named through the RX extension. There is
-no memory form; a memory-addressing ModR/M or a nonzero `reg` extension
-raises `#UD`. `BSWAP` changes no flags.
+Reverses the four bytes of the dword source and writes the result to the
+destination. `BSWAP r17,r18` does not alter `r17`; `BSWAP r17,r17` is the
+explicit in-place form. There is no byte or memory-swap special case beyond
+the general memory source/destination rules.
 
 **Flags Affected**
 
@@ -236,163 +214,160 @@ None.
 
 **Exceptions**
 
-`#UD` if the ModR/M form is not a `/0` register-direct operand or any RX
-reserved/extension field is illegal. No data memory is accessed.
+`#UD` for a byte data operand, an invalid encoding, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## BT — Bit Test
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `2C` | `BT r/m32, r32` | Copy selected bit to CF |
-| `34 /0` | `BT r/m32, imm8` | Copy selected bit to CF |
+| `06` | `BT bitBase,bitIndex` | Copy the selected bit of a dword to CF |
 
-RX and ModR/M are mandatory.
+`BT` is dword-only and produces only flags. `bitBase` is a readable dword
+source; `bitIndex` is a width-neutral control value whose low five bits are
+used. There is no result destination.
 
 **Operation**
 
 ```text
-base ← DEST;                      (* value, or dword at EA(DEST) *)
-index ← (SRC AND 31);             (* SRC is r32 or imm8 *)
+base ← SRC1;
+index ← SRC2 AND 31;
 CF ← Bit(base, index);
 OF ← 0;  SF ← 0;  PF ← 0;
-(* ZF is unchanged; base is unchanged *)
+(* ZF is unchanged; the base is unchanged *)
 ```
 
 **Description**
 
-`BT` copies one bit of a dword operand to `CF` without modifying the
-operand. The bit index is taken from the low five bits of the register or
-immediate source. A register form tests the selected register directly. A
-memory form tests the dword at the effective address; it does not index a
-bit string outside that dword. Bit 0 is the least significant bit.
-
-For `2C`, ModR/M `reg` selects the index register and `r/m` selects the
-tested dword. For `34 /0`, `reg` is the fixed opcode extension and the
-following byte is the index.
+Copies one selected bit of the dword base to `CF`. It does not modify the
+base. `bitIndex` may be a register, memory, or immediate of any legal value
+width; only its low five bits select the bit. A memory base is read once; an
+index in memory is a separate memory operand and counts toward the two-slot
+limit.
 
 **Flags Affected**
 
-`CF` receives the selected bit. `OF`, `SF`, and `PF` are cleared. `ZF` is
+`CF` receives the selected bit; `OF`, `SF`, and `PF` are cleared; `ZF` is
 unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read.
+`#UD` for a byte base, invalid width/role, or more than two memory operands.
+`#PF` if a required memory access fails.
 
 ## BTC — Bit Test and Complement
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `2F` | `BTC r/m32, r32` | Copy selected bit to CF, then complement it |
-| `34 /3` | `BTC r/m32, imm8` | Copy selected bit to CF, then complement it |
+| `07` | `BTC bitBase,bitIndex,dst` | Test a bit, complement it, and store the modified dword |
 
-RX and ModR/M are mandatory.
+`BTC` is dword-only and non-destructive. `bitBase` is a readable dword,
+`bitIndex` is a width-neutral control value, and `dst` is `reg32` or `mem32`.
+The old two-operand in-place form is removed.
 
 **Operation**
 
 ```text
-base ← DEST;
-index ← (SRC AND 31);
+base ← SRC1;
+index ← SRC2 AND 31;
 old ← Bit(base, index);
-Bit(base, index) ← NOT old;
+modified ← base XOR (1 << index);
+DST ← modified;
 CF ← old;
 OF ← 0;  SF ← 0;  PF ← 0;
-(* ZF is unchanged; DEST receives the modified base *)
+(* ZF is unchanged *)
 ```
 
 **Description**
 
-`BTC` copies the old selected bit to `CF` and then complements the same
-bit in the destination. The index is masked to five bits. For a memory
-destination the modified value is written back as a dword at the same
-effective address. No bit outside the addressed dword is changed. In
-`2F`, ModR/M `reg` is the index register; in `34 /3`, `reg` is the fixed
-group extension.
+Copies the old selected bit to `CF`, complements that bit, and writes the
+modified dword to `dst`. `BTC r5,r6,r5` is the explicit in-place form. Byte
+base/destination tags raise `#UD`.
 
 **Flags Affected**
 
-`CF` receives the old bit. `OF`, `SF`, and `PF` are cleared. `ZF` is
+`CF` receives the old bit; `OF`, `SF`, and `PF` are cleared; `ZF` is
 unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for a byte data operand, invalid width/role, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## BTR — Bit Test and Reset
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `2E` | `BTR r/m32, r32` | Copy selected bit to CF, then clear it |
-| `34 /2` | `BTR r/m32, imm8` | Copy selected bit to CF, then clear it |
+| `08` | `BTR bitBase,bitIndex,dst` | Test a bit, clear it, and store the modified dword |
 
-RX and ModR/M are mandatory.
+`BTR` is dword-only and non-destructive. `bitBase` is readable dword,
+`bitIndex` is a width-neutral control value, and `dst` is `reg32` or
+`mem32`.
 
 **Operation**
 
 ```text
-base ← DEST;
-index ← (SRC AND 31);
+base ← SRC1;
+index ← SRC2 AND 31;
 old ← Bit(base, index);
-Bit(base, index) ← 0;
+modified ← base AND NOT (1 << index);
+DST ← modified;
 CF ← old;
 OF ← 0;  SF ← 0;  PF ← 0;
-(* ZF is unchanged; DEST receives the modified base *)
+(* ZF is unchanged *)
 ```
 
 **Description**
 
-`BTR` copies the old selected bit to `CF` and clears that bit in the
-destination. A memory destination is modified as a dword at the effective
-address. The index is reduced modulo 32 by keeping only its low five bits.
-In `2E`, ModR/M `reg` is the index register; in `34 /2`, `reg` is the
-fixed group extension.
+Copies the old bit to `CF`, clears that bit in the dword result, and writes
+the result to `dst`. The source base is unchanged; `BTR r5,r6,r5` is the
+in-place form.
 
 **Flags Affected**
 
-`CF` receives the old bit. `OF`, `SF`, and `PF` are cleared. `ZF` is
+`CF` receives the old bit; `OF`, `SF`, and `PF` are cleared; `ZF` is
 unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for a byte data operand, invalid width/role, or more than two memory
+operands. `#PF` if a required memory access fails.
 
 ## BTS — Bit Test and Set
 
 | Opcode | Instruction | Description |
 |:---|:---|:---|
-| `2D` | `BTS r/m32, r32` | Copy selected bit to CF, then set it |
-| `34 /1` | `BTS r/m32, imm8` | Copy selected bit to CF, then set it |
+| `09` | `BTS bitBase,bitIndex,dst` | Test a bit, set it, and store the modified dword |
 
-RX and ModR/M are mandatory.
+`BTS` is dword-only and non-destructive. `bitBase` is readable dword,
+`bitIndex` is a width-neutral control value, and `dst` is `reg32` or
+`mem32`.
 
 **Operation**
 
 ```text
-base ← DEST;
-index ← (SRC AND 31);
+base ← SRC1;
+index ← SRC2 AND 31;
 old ← Bit(base, index);
-Bit(base, index) ← 1;
+modified ← base OR (1 << index);
+DST ← modified;
 CF ← old;
 OF ← 0;  SF ← 0;  PF ← 0;
-(* ZF is unchanged; DEST receives the modified base *)
+(* ZF is unchanged *)
 ```
 
 **Description**
 
-`BTS` copies the old selected bit to `CF` and sets that bit to one in the
-destination. A memory destination is modified as a dword at the effective
-address. In `2D`, ModR/M `reg` is the index register; in `34 /1`, `reg`
-is the fixed group extension.
+Copies the old bit to `CF`, sets that bit in the dword result, and writes
+the result to `dst`. The source base is unchanged; `BTS r5,r6,r5` is the
+in-place form.
 
 **Flags Affected**
 
-`CF` receives the old bit. `OF`, `SF`, and `PF` are cleared. `ZF` is
+`CF` receives the old bit; `OF`, `SF`, and `PF` are cleared; `ZF` is
 unchanged.
 
 **Exceptions**
 
-`#UD` for an illegal ModR/M extension or other reserved encoding. `#PF`
-if a memory operand cannot be read or written.
+`#UD` for a byte data operand, invalid width/role, or more than two memory
+operands. `#PF` if a required memory access fails.

@@ -8,25 +8,36 @@ There are no `Jcc`, `SETcc`, or `CMOVcc` entries. Conditional execution is
 provided by the optional predicate prefix defined in
 [Predicate Prefix](03-instruction-encoding.md#predicate-prefix):
 `PRED cc instruction` means that the prefix byte `F0H + cc` precedes the
-listed instruction. The prefix may apply to every instruction in this
-chapter, including stack, copy, flag, and atomic instructions. It is not
-shown in individual opcode tables.
+listed instruction.
 
-Unless an entry says otherwise, an instruction form with a ModR/M operand
-also has the mandatory RX extension byte immediately after its opcode; RX
-is omitted from the tables. Only `CMPXCHG` additionally has the R3 byte.
-Instructions with immediate-only or relative-only forms have no RX.
+All explicit operands use the uniform operand tags of
+[Instruction Encoding](03-instruction-encoding.md#instruction-encoding).
+There are no RX, ModR/M, SIB, or R3 bytes. The operand order is source-first:
 
-Unless an entry says otherwise, a register-only form has no data-memory
-exception, and a form containing `r/m` or `m` can raise `#PF` on a memory
-operand. Every entry can raise `#UD` for a reserved or illegal encoding.
-`CMPXCHG` memory forms can also raise `#GP` when not naturally aligned.
-The exception section of each entry states these conditions compactly.
+```text
+OP src1,src2,dst
+OP src,dst
+```
 
-All arithmetic in `Operation` sections is modulo the operand width unless
-the text says otherwise. The shared flag equations are given in
-[Flag-Setting Rules](appendix-a-flag-rules.md#flag-setting-rules). In the
-operation algorithms, `EA(operand)` denotes effective-address computation
+The destination is last. A destination repeated as a source is an explicit
+in-place operand, not a special alias. `CMPXCHG` is the sole read-write
+named operand: `rExpected` is updated on comparison failure. `CMP`, `TEST`,
+and `BT` have no result destination.
+
+At most two explicit memory operand slots are permitted. A third memory
+operand raises `#UD`. A repeated memory address counts as two slots.
+Ordinary multi-memory instructions are not atomic. Only a memory-destination
+`CMPXCHG` is locked. Width legality and operand examples are defined in
+[Instruction Encoding](03-instruction-encoding.md#instruction-encoding); the
+entries below state the width-specific rules for each family.
+
+Every entry can raise `#UD` for an illegal encoding, invalid width, invalid
+operand role, or too many memory operands. A form with a memory operand can
+raise `#PF`; the locked memory `CMPXCHG` can raise `#GP`; divide and
+remainder forms can raise `#DE`. The shared flag equations are in
+[Flag-Setting Rules](appendix-a-flag-rules.md#flag-setting-rules).
+
+In operation algorithms, `EA(operand)` denotes effective-address computation
 without a memory access, and `[address]` denotes a data access at that
-virtual address. `EFLAGS` is the independent flags register; the other
+virtual address. `EFLAGS` is the independent flags register; the general
 registers are `r0`–`r31`.

@@ -1,64 +1,65 @@
 # Appendix B — Opcode Map {#appendix-b}
 
 Every instruction begins with an optional predicate prefix followed by one
-primary opcode byte. This appendix is the complete allocation of the 256
-byte values. An em dash (`—`) denotes a reserved primary opcode: using it
-as an opcode raises `#UD`. The prefix bytes `F0H`–`FFH` are not primary
-opcodes.
+primary opcode byte. This appendix gives the complete 256-byte allocation,
+the uniform operand tag layout, and the address descriptor. An em dash (`—`)
+denotes a reserved primary opcode: using it as an opcode raises `#UD`.
 
 ## Primary opcode map
 
-For readability the map is split into two tables. The first table lists
-low-nibble columns `0` through `7`; the second lists columns `8` through
-`F`. The row label gives the high hexadecimal digit, so row `20`, column
-`1` is opcode `21H`. `PRED` cells in row `F0` are predicate prefixes whose
-low nibble is the condition code; they are not opcodes.
+The map is split into low-nibble columns `0`–`7` and `8`–`F`. The row label
+is the high hexadecimal digit, so row `20`, column `2` is opcode `22H`.
+`PRED` cells in row `F0` are predicate prefixes, not opcodes.
 
 | High | `0` | `1` | `2` | `3` | `4` | `5` | `6` | `7` |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| `00` | ADD | ADD | ADD | ADD | OR | OR | OR | OR |
-| `10` | AND | AND | AND | AND | SUB | SUB | SUB | SUB |
-| `20` | ALU | ALU | ALU | TEST | TEST | TEST | TEST | — |
-| `30` | SHIFT | SHIFT | — | — | BIT | — | BSF | BSR |
-| `40` | MOV | MOV | MOV | MOV | MOV | MOV | — | MOVZX |
+| `00` | ADC | ADD | AND | BSF | BSR | BSWAP | BT | BTC |
+| `10` | IDIV | IMUL | IMULH | INC | IREM | JMP | LEA | MOV |
+| `20` | POP | PUSH | REM | RET | ROL | ROR | RVF | SAR |
+| `30` | — | — | — | — | — | — | — | — |
+| `40` | — | — | — | — | — | — | — | — |
 | `50` | — | — | — | — | — | — | — | — |
-| `60` | ROL | ROL | ROR | ROR | SHL | SHL | SHR | SHR |
-| `70` | MOVF | MOVF | MOVF | — | — | — | — | — |
+| `60` | — | — | — | — | — | — | — | — |
+| `70` | — | — | — | — | — | — | — | — |
 | `80` | — | — | — | — | — | — | — | — |
-| `90` | JMP | JMP | CALL | CALL | RET | RET | — | — |
+| `90` | — | — | — | — | — | — | — | — |
 | `A0` | — | — | — | — | — | — | — | — |
 | `B0` | — | — | — | — | — | — | — | — |
-| `C0` | MUL | IMUL | IMUL | IMUL | MULH | IMULH | DIV | REM |
+| `C0` | — | — | — | — | — | — | — | — |
 | `D0` | — | — | — | — | — | — | — | — |
 | `E0` | — | — | — | — | — | — | — | — |
 | `F0` | PRED | PRED | PRED | PRED | PRED | PRED | PRED | PRED |
 
 | High | `8` | `9` | `A` | `B` | `C` | `D` | `E` | `F` |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| `00` | ADC | ADC | ADC | ADC | SBB | SBB | SBB | SBB |
-| `10` | XOR | XOR | XOR | XOR | CMP | CMP | CMP | CMP |
-| `20` | UNARY | UNARY | — | — | BT | BTS | BTR | BTC |
+| `00` | BTR | BTS | CALL | CLF | CMP | CMPXCHG | DEC | DIV |
+| `10` | MOVSX | MOVZX | MUL | MULH | NEG | NOP | NOT | OR |
+| `20` | SBB | SHL | SHR | STF | SUB | TEST | XOR | RET imm32 |
 | `30` | — | — | — | — | — | — | — | — |
-| `40` | MOVSX | LEA | CMPXCHG | — | PUSH | POP | PUSH | PUSH |
+| `40` | — | — | — | — | — | — | — | — |
 | `50` | — | — | — | — | — | — | — | — |
-| `60` | SAR | SAR | CLF | STF | RVF | CLF | STF | RVF |
+| `60` | — | — | — | — | — | — | — | — |
 | `70` | — | — | — | — | — | — | — | — |
 | `80` | — | — | — | — | — | — | — | — |
 | `90` | — | — | — | — | — | — | — | — |
-| `A0` | — | — | — | NOP | — | — | — | — |
+| `A0` | — | — | — | — | — | — | — | — |
 | `B0` | — | — | — | — | — | — | — | — |
-| `C0` | IDIV | IREM | BSWAP | — | — | — | — | — |
+| `C0` | — | — | — | — | — | — | — | — |
 | `D0` | — | — | — | — | — | — | — | — |
 | `E0` | — | — | — | — | — | — | — | — |
 | `F0` | PRED | PRED | PRED | PRED | PRED | PRED | PRED | PRED |
 
-There are **101 defined non-prefix primary opcodes**, **139 reserved
-non-prefix primary opcodes**, and **16 predicate-prefix bytes** (`F0H`–
-`FFH`), accounting for all 256 byte values.
+There are **48 defined opcode schemas**: 47 family opcodes plus the distinct
+`RET imm32` schema at `2FH`. There are **192 reserved non-prefix primary
+opcodes** (`30H`–`EFH`) and **16 predicate-prefix bytes** (`F0H`–`FFH`),
+accounting for all 256 byte values. `SAL` is an alias for `SHL` and has no
+separate opcode.
+
+The map is alphabetical by family: `ADC` is `00H`, `ADD` is `01H`, and so
+on; the last family `XOR` is `2EH`. No revision 0.2.0 opcode value or
+direction convention is retained.
 
 ## Predicate prefixes
-
-A prefix byte is:
 
 ```text
 bits 7..4 = 1111
@@ -66,151 +67,117 @@ bits 3..0 = cc (0–F)
 byte      = F0H + cc
 ```
 
-The sixteen conditions and their aliases are defined in
+| `cc` | Suffix | Condition | `cc` | Suffix | Condition |
+|:---:|:---:|:---|:---:|:---:|:---|
+| 0 | `O` | `OF=1` | 8 | `S` | `SF=1` |
+| 1 | `NO` | `OF=0` | 9 | `NS` | `SF=0` |
+| 2 | `B` | `CF=1` | A | `P` | `PF=1` |
+| 3 | `AE` | `CF=0` | B | `NP` | `PF=0` |
+| 4 | `E` | `ZF=1` | C | `L` | `SF≠OF` |
+| 5 | `NE` | `ZF=0` | D | `GE` | `SF=OF` |
+| 6 | `BE` | `CF=1∨ZF=1` | E | `LE` | `ZF=1∨SF≠OF` |
+| 7 | `A` | `CF=0∧ZF=0` | F | `G` | `ZF=0∧SF=OF` |
+
+Aliases and the full condition table are in
 [Condition Codes](03-instruction-encoding.md#condition-codes). At most one
 prefix may precede an opcode. A prefix followed by another prefix byte
-raises `#UD`. A maximum of one prefix is part of the instruction format;
-prefixes never stack.
+raises `#UD`.
 
-## RX field summary
+## Operand tag summary
 
-RX follows every opcode that has ModR/M and is mandatory for that opcode:
+Every explicit operand begins with one tag byte. There are no RX, ModR/M,
+SIB, R3, or direction fields.
 
-| Bits | Field | Role |
+| Kind | Bits 7:5 | Tag byte(s) | Payload / following bytes |
+|:---:|:---:|:---:|:---|
+| `reg8` | `000` | `00H`–`1FH` | Low five bits = GPR code `0`–`31`; selects `rXL` |
+| `reg32` | `001` | `20H`–`3FH` | Low five bits = GPR code `0`–`31` |
+| `mem8` | `010` | `40H` | Low five bits MUST be zero; address descriptor + displacement |
+| `mem32` | `011` | `60H` | Low five bits MUST be zero; address descriptor + displacement |
+| `imm8` | `100` | `80H` | Low five bits MUST be zero; one immediate byte follows |
+| `imm32` | `101` | `A0H` | Low five bits MUST be zero; four immediate bytes follow |
+| `special` | `110` | `C0`–`DF` | Low five bits: `0=EFLAGS`, `1=REL32`, `2=EA`; others reserved |
+| reserved | `111` | `E0`–`FF` | `#UD` |
+
+`REL32` is followed by four signed displacement bytes. `EA` is followed by
+a 16-bit address descriptor and optional displacement and computes an
+effective address without accessing memory. `EFLAGS` has no payload.
+
+## Address descriptor summary
+
+For `mem8`, `mem32`, and `EA`, the two bytes after the tag are a little-endian
+16-bit descriptor:
+
+| Bits | Field | Meaning |
 |:---:|:---|:---|
-| 7:6 | `R` | High two bits of `ModR/M.reg` |
-| 5:4 | `X` | High two bits of `SIB.index` |
-| 3:2 | `B` | High two bits of base or register-direct `r/m` |
-| 1:0 | Reserved | MUST be `00` |
+| 15 | `Bpresent` | Base register present |
+| 14 | `Ipresent` | Index register present |
+| 13:12 | `scale` | `00` = 1, `01` = 2, `10` = 4, `11` = 8 |
+| 11:7 | `base` | Five-bit GPR code when present; zero when absent |
+| 6:2 | `index` | Five-bit GPR code when present; zero when absent |
+| 1:0 | `dispMode` | `00` none, `01` disp8, `10` disp32, `11` reserved |
 
-The low three bits remain in ModR/M or SIB. RX.R MUST be zero when the
-`reg` field is an opcode extension or a reserved `/0` field. Extension
-fields that do not correspond to a live selector MUST be zero. A nonzero
-reserved or illegal extension field raises `#UD`.
+```text
+EA = (Bpresent ? baseRegister : 0)
+   + (Ipresent ? indexRegister × scale : 0)
+   + displacement
+```
 
-SIB uses `index=100` with `RX.X=00` as the no-index escape; with nonzero
-RX.X, codes `r12`, `r20`, and `r28` are real index registers. A
-`base=101` with `mod=00` and `RX.B=00` is the no-base `disp32` form; with
-nonzero RX.B, the base is `r13`, `r21`, or `r29`.
+Canonical rules: if `Bpresent=0`, `base` MUST be zero; if `Ipresent=0`,
+`index` and `scale` MUST be zero; if both are absent, `dispMode` MUST be
+`10`; `dispMode=11` is reserved. A `disp8` is sign-extended. There is no
+sentinel register code, so all 32 registers may be a base and all 32 may be
+an index.
 
-## R3 field summary
+## Operand roles and limits
 
-Opcode `4AH` (`CMPXCHG`) has an R3 byte immediately after RX and before
-ModR/M. R3 bits 7:5 MUST be zero; bits 4:0 hold the complete expected
-register code `rExpected`. ModR/M `reg` names `rNew`, and `r/m` names the
-destination. No other opcode has R3.
+| Form class | Instructions | Arity and width | Notes |
+|:---|:---|:---|:---|
+| Binary arithmetic/logic | `ADD`, `ADC`, `SUB`, `SBB`, `AND`, `OR`, `XOR` | Three; byte or dword | `src1,src2,dst`; `ADC`/`SBB` use `CF` implicitly |
+| Multiply | `MUL`, `IMUL`, `MULH`, `IMULH` | Three; dword only | `src1,src2,dst` |
+| Divide/remainder | `DIV`, `REM`, `IDIV`, `IREM` | Three; dword only | `dividend,divisor,dst` |
+| Shifts/rotates | `SHL`/`SAL`, `SHR`, `SAR`, `ROL`, `ROR` | Three; byte or dword data | `value,count,dst`; count is control |
+| Bit modify | `BTS`, `BTR`, `BTC` | Three; dword only | `bitBase,bitIndex,dst`; index is control |
+| Bit test | `BT` | Two sources; dword only | No result destination |
+| Bit scan | `BSF`, `BSR` | Two; dword only | `src,dst` |
+| Move | `MOV` | Two; byte/dword or EFLAGS dword | `src,dst`; memory-to-memory allowed |
+| Extension move | `MOVSX`, `MOVZX` | Two; byte source, dword destination | `src,dst` |
+| Address | `LEA` | Two; `EA,reg32` | Source is `EA` special operand |
+| Unary | `BSWAP`, `INC`, `DEC`, `NEG`, `NOT` | Two; dword or byte/dword as listed | `src,dst`; non-destructive |
+| Flag mask | `CLF`, `STF`, `RVF` | One; dword mask | EFLAGS implicit |
+| Stack | `PUSH`, `POP` | One; dword | `r2/rSP` implicit |
+| Control | `CALL`, `JMP` | One dword target | `REL32`, absolute `imm32`, `reg32`, `mem32`; byte `#UD` |
+| Return | `RET` / `RET imm32` | Zero / one imm32 | Opcodes `23H` / `2FH` |
+| Exchange | `CMPXCHG` | Three; dword only | `rExpected` is `reg32` read-write |
+| No-op | `NOP` | Zero | — |
 
-## ALU selection for opcodes `00H`–`22H`
+**Width exception:** byte register/memory data operands on dword-only schemas
+raise `#UD`. `imm8` is a sign-extended short dword scalar when a dword
+schema accepts an immediate, and is an eight-bit value for a byte operation.
+`imm32` is invalid for byte operations. Shift counts and bit indexes are
+width-neutral control values using the low five bits.
 
-For primary opcodes `00H` through `1FH`, bits 4:2 select the operation and
-bits 1:0 select direction and width:
-
-| `op` (bits 4:2) | Operation | `op` (bits 4:2) | Operation |
-|:---:|:---|:---:|:---|
-| 0 | `ADD` | 4 | `AND` |
-| 1 | `OR` | 5 | `SUB` |
-| 2 | `ADC` | 6 | `XOR` |
-| 3 | `SBB` | 7 | `CMP` |
-
-| Bits 1:0 | Width | ModR/M role | Form |
-|:---:|:---|:---|:---|
-| `00` | byte | `reg` = source, `r/m` = destination | `op r/m8, r8` |
-| `01` | dword | `reg` = source, `r/m` = destination | `op r/m32, r32` |
-| `10` | byte | `reg` = destination, `r/m` = source | `op r8, r/m8` |
-| `11` | dword | `reg` = destination, `r/m` = source | `op r32, r/m32` |
-
-The three immediate group opcodes use `ModR/M.reg` to select the same
-`op` index:
-
-| Opcode | Form | Immediate |
-|:---:|:---|:---|
-| `20` | `op r/m8, imm8` | 8 bits |
-| `21` | `op r/m32, imm32` | 32 bits |
-| `22` | `op r/m32, imm8` | 8 bits, sign-extended to 32 |
-
-## Opcode allocation by range
-
-### Opcodes 00H–5FH
-
-| Range or opcode | Instruction form | ModR/M use |
-|:---|:---|:---|
-| `00`–`1F` | ALU register/memory family | `reg` is source or destination per direction bit |
-| `20`–`22` | ALU immediate family | `reg = /op`, where `/op` is 0–7 |
-| `23`, `24` | `TEST r/m8, r8`, `TEST r/m32, r32` | `reg` is one source; AND is symmetric |
-| `25`, `26` | `TEST r/m8, imm8`, `TEST r/m32, imm32` | `reg = /0` reserved |
-| `27` | reserved | — |
-| `28`, `29` | Unary byte/dword group | `/0 NOT`, `/1 NEG`, `/2 INC`, `/3 DEC`; `/4`–`/7` reserved |
-| `2A`–`2B` | reserved | — |
-| `2C` | `BT r/m32, r32` | `reg` = index register, `r/m` = tested dword |
-| `2D` | `BTS r/m32, r32` | `reg` = index register, `r/m` = tested dword |
-| `2E` | `BTR r/m32, r32` | `reg` = index register, `r/m` = tested dword |
-| `2F` | `BTC r/m32, r32` | `reg` = index register, `r/m` = tested dword |
-| `30`, `31` | Immediate shift/rotate byte/dword | `/0 ROL`, `/1 ROR`, `/4 SHL`/`SAL`, `/5 SHR`, `/7 SAR`; `/2`, `/3`, `/6` reserved |
-| `32`–`33` | reserved | — |
-| `34` | Immediate-indexed bit-test family | `/0 BT`, `/1 BTS`, `/2 BTR`, `/3 BTC`; `/4`–`/7` reserved |
-| `35` | reserved | — |
-| `36`, `37` | `BSF`, `BSR` | `reg` = destination dword register |
-| `38`–`3F` | reserved | — |
-| `40`–`45` | `MOV` register/memory and immediate forms | per instruction entry; `44`, `45` require `/0` |
-| `46` | reserved | — |
-| `47`, `48` | `MOVZX`, `MOVSX` | `reg` = destination dword register |
-| `49` | `LEA` | `reg` = destination; `mod ≠ 11` |
-| `4A` | `CMPXCHG r/m32, rExpected, rNew` | RX, R3 expected; `reg` = new, `r/m` = destination; memory form always locked |
-| `4B` | reserved | — |
-| `4C`, `4D` | `PUSH r/m32`, `POP r/m32` | `reg = /0`; stack pointer is `r2/rSP` |
-| `4E`, `4F` | `PUSH imm32`, `PUSH imm8` | no ModR/M |
-| `50`–`5F` | reserved | — |
-
-### Opcodes 60H–FFH
-
-| Range or opcode | Instruction form | ModR/M use |
-|:---|:---|:---|
-| `60`, `61` | `ROL r/m8, rXL`, `ROL r/m32, rXL` | `reg` = count `rXL`, `r/m` = destination |
-| `62`, `63` | `ROR r/m8, rXL`, `ROR r/m32, rXL` | same |
-| `64`, `65` | `SHL r/m8, rXL`, `SHL r/m32, rXL` | same |
-| `66`, `67` | `SHR r/m8, rXL`, `SHR r/m32, rXL` | same |
-| `68`, `69` | `SAR r/m8, rXL`, `SAR r/m32, rXL` | same |
-| `6A`, `6B`, `6C` | `CLF`, `STF`, `RVF` with `imm32` | no ModR/M |
-| `6D`, `6E`, `6F` | `CLF r32`, `STF r32`, `RVF r32` | `mod = 11`, `reg = /0`, `r/m` = mask register |
-| `70`, `71` | `MOV r32, EFLAGS`, `MOV EFLAGS, r32` | `mod = 11`, `reg = /0`, `r/m` = GPR |
-| `72` | `MOV EFLAGS, imm32` | no ModR/M |
-| `73`–`8F` | reserved | — |
-| `90`, `92` | `JMP rel32`, `CALL rel32` | no ModR/M |
-| `91`, `93` | `JMP r/m32`, `CALL r/m32` | `reg = /0` |
-| `94`, `95` | `RET`, `RET imm32` | no ModR/M; stack pointer is `r2/rSP` |
-| `96`–`9F` | reserved | — |
-| `A0`–`AA` | reserved | — |
-| `AB` | `NOP` | no ModR/M |
-| `AC`–`BF` | reserved | — |
-| `C0` | `MUL r32, r/m32` | `reg` = first multiplicand and destination |
-| `C1` | `IMUL r32, r/m32` | `reg` = destination and first multiplicand |
-| `C2` | `IMUL r32, r/m32, imm8` | `reg` = destination; immediate is sign-extended |
-| `C3` | `IMUL r32, r/m32, imm32` | `reg` = destination |
-| `C4` | `MULH r32, r/m32` | `reg` = first multiplicand and destination |
-| `C5` | `IMULH r32, r/m32` | `reg` = first multiplicand and destination |
-| `C6` | `DIV r32, r/m32` | `reg` = dividend and quotient destination |
-| `C7` | `REM r32, r/m32` | `reg` = dividend and remainder destination |
-| `C8` | `IDIV r32, r/m32` | `reg` = dividend and quotient destination |
-| `C9` | `IREM r32, r/m32` | `reg` = dividend and remainder destination |
-| `CA` | `BSWAP r32` | `/0`, `mod = 11`; `r/m` = dword register, no memory form |
-| `CB`–`EF` | reserved | — |
-| `F0`–`FF` | Predicate prefix `1111cccc` | one prefix maximum; not primary opcodes |
+**Memory limit:** at most two explicit memory operand slots per instruction.
+`ADD [memA],[memB],rD` and `ADD [memA],rS,[memA]` are permitted;
+`ADD [memA],[memB],[memC]` raises `#UD`. A repeated address still counts as
+two slots. `EA` for `LEA` and implicit stack accesses do not count as
+explicit memory operand slots.
 
 ## Reserved and illegal encodings
 
-The following cases raise `#UD`:
+The following raise `#UD` before architectural state changes:
 
-- an em dash in the primary map, including a prefix byte used as an
-  instruction opcode after another prefix;
-- a ModR/M `reg` value reserved by a group opcode or `/0` form, or a
-  register value not permitted by a dedicated form;
-- `LEA` or `BSWAP` with a memory or register form outside its definition;
-- a nonzero RX reserved bit or a nonzero extension field that has no live
-  selector;
-- a nonzero R3 reserved field;
+- an em dash in the primary map, or a prefix byte used as an opcode;
+- a reserved tag kind `111`, a reserved special selector, or a nonzero
+  reserved payload in a `mem8`, `mem32`, `imm8`, or `imm32` tag;
+- an invalid address descriptor, including a reserved `dispMode`;
+- a width mismatch, an `imm32` in a byte operation, or a byte
+  register/memory data operand on a dword-only schema;
+- a byte `JMP`/`CALL` target, an `imm8` `RET` adjustment, or a non-`reg32`
+  `CMPXCHG` expected operand;
+- a third memory operand slot;
 - a second predicate prefix or a prefix without a complete instruction.
 
-Decode validity is checked even when a predicate is false. A valid
+Decode validity is checked even when the predicate is false. A valid
 instruction with a false predicate does not access data memory and does not
-raise a data-dependent fault. Reserved encodings always raise `#UD` before
-any architectural state changes.
+raise a data-dependent fault.

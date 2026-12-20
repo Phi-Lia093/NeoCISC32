@@ -106,11 +106,10 @@ bytes or with a dword whose upper bits it manages explicitly. There are no
 packed or unpacked decimal formats and no binary-coded decimal adjustment
 instructions.
 
-All multi-byte integers, addresses, displacements, and immediates in memory
-use the little-endian byte order. Single-byte fields, including the
-optional predicate prefix and the RX and R3 register-selector bytes defined
-in [Instruction Encoding](03-instruction-encoding.md#instruction-encoding),
-have no byte order.
+All multi-byte integers, addresses, displacements, immediates, and address
+descriptors in memory use the little-endian byte order. Single-byte fields,
+including the optional predicate prefix and operand tag bytes, have no byte
+order.
 
 ## General-purpose registers
 
@@ -138,9 +137,9 @@ write to a full register replaces all 32 bits.
 | 14 | `r14` | `r14L` | 30 | `r30` | `r30L` |
 | 15 | `r15` | `r15L` | 31 | `r31` | `r31L` |
 
-The register code is the same in opcodes, ModR/M fields, RX extension
-fields, SIB fields, and R3 fields for byte and dword operations. There are
-no high-byte aliases analogous to `AH`, `CH`, `DH`, or `BH`.
+The register code is the same in register operand tags and in the base and
+index fields of memory address descriptors. There are no high-byte aliases
+analogous to `AH`, `CH`, `DH`, or `BH`.
 
 `r2` and `rSP` are two assembly names for register code 2. `rSP` does not
 have a separate encoding and does not change the meaning of `r2` in general
@@ -158,17 +157,17 @@ All other registers are symmetric general registers. In particular:
 
 ## Implicit architectural registers
 
-After revision 0.2.0, the only implicit general-register operands are:
+After revision 0.3.0, the only implicit general-register operands are:
 
 | Register | Instructions | Role |
 |:---|:---|:---|
 | `r2` / `rSP` | `PUSH`, `POP`, `CALL`, `RET` | Stack pointer; `PUSH`/`CALL` decrement it, `POP`/`RET` increment it |
 | `EIP` | All instruction fetch and control transfers | Instruction pointer; not encodable as a GPR |
 
-EFLAGS is updated implicitly by arithmetic and comparison instructions and
-is tested implicitly by a predicate prefix, but it is an independent
-register and its explicit access is limited to `MOV`, `CLF`, `STF`, and
-`RVF` as defined below. There are no other implicit GPR operands.
+`EFLAGS` is updated implicitly by arithmetic and comparison instructions
+and is tested implicitly by a predicate prefix. It is an independent
+register and may also appear as an explicit operand of `MOV`. There are no
+other implicit GPR operands.
 
 ## Instruction pointer
 
@@ -178,17 +177,17 @@ register code. It remains implicit in this revision to keep the privilege
 and MMU interface simple.
 
 An instruction fetch begins at the value of `EIP`. If a predicate prefix is
-present, `EIP` points to the prefix byte. The decoder reads the prefix and
-the following instruction and advances `EIP` to the address immediately
-following the final byte of the complete instruction. A false predicate
-does not change the size of the instruction: execution continues after the
-whole prefixed instruction.
+present, `EIP` points to the prefix byte. The decoder reads the prefix, the
+opcode, and the operand descriptors and advances `EIP` to the address
+immediately following the final byte of the complete instruction. A false
+predicate does not change the size of the instruction: execution continues
+after the whole prefixed instruction.
 
 Relative displacements are always computed from the address of the next
-instruction after the complete instruction, including any predicate
-prefix. The arithmetic wraps modulo 2^32 before the fetch is checked
-against paging. Control-transfer instructions assign a new 32-bit value to
-`EIP`; all other instructions advance it sequentially.
+instruction after the complete instruction, including any predicate prefix.
+The arithmetic wraps modulo 2^32 before the fetch is checked against
+paging. Control-transfer instructions assign a new 32-bit value to `EIP`;
+all other instructions advance it sequentially.
 
 ## Flags register
 
@@ -226,20 +225,20 @@ The status flags summarize the last result as defined in
 
 ### Explicit access to EFLAGS
 
-EFLAGS is accessed explicitly only through these instructions:
+EFLAGS is accessed explicitly only through these instructions. The general
+instruction form is source-first: `src` is written before `dst`.
 
 | Instruction | Effect |
 |:---|:---|
 | `CLF mask` | Clear each defined flag whose mask bit is one |
 | `STF mask` | Set each defined flag whose mask bit is one |
 | `RVF mask` | Reverse each defined flag whose mask bit is one |
-| `MOV r32, EFLAGS` | Copy EFLAGS into a general register |
-| `MOV EFLAGS, r32` | Load defined flags from a general register |
-| `MOV EFLAGS, imm32` | Load defined flags from an immediate dword |
+| `MOV EFLAGS, dst` where `dst` is a dword register or memory | Copy the defined flags into the destination |
+| `MOV src, EFLAGS` where `src` is a dword source | Load defined flags from the source |
 
-The mask of `CLF`, `STF`, and `RVF` may be a dword register or an
-immediate dword. Only bits selected by `mask AND 000008C5H` take part in
-the operation. For example:
+The mask of `CLF`, `STF`, and `RVF` may be a dword register, memory dword,
+or immediate. A sign-extended `imm8` is a short scalar immediate. Only bits
+selected by `mask AND 000008C5H` take part in the operation. For example:
 
 ```text
 CLF 1          ; clear CF
@@ -247,12 +246,13 @@ STF 800H       ; set OF
 RVF 1          ; complement CF
 ```
 
-The `MOV` forms do not update flags as a side effect of moving data.
-`MOV r32, EFLAGS` and all ordinary `MOV` forms leave EFLAGS unchanged. In
-`MOV EFLAGS, r32` and `MOV EFLAGS, imm32`, EFLAGS receives the defined bits
-of the source value and the operation does not compute or overwrite any
-other flags. `CLF`, `STF`, and `RVF` change only the flags selected by
-their mask; they do not perform ordinary arithmetic flag updates.
+The `MOV` forms do not calculate flags as a side effect of moving data.
+Ordinary `MOV` forms whose destination is not EFLAGS leave EFLAGS unchanged;
+`MOV EFLAGS, dst` reads the flags without changing them. In `MOV src, EFLAGS`,
+EFLAGS receives the defined bits of the source value and the operation does
+not compute or overwrite any other flags. `CLF`, `STF`, and `RVF` change only
+the flags selected by their mask; they do not perform ordinary arithmetic
+flag updates.
 
 The ordinary arithmetic, comparison, bit, shift, multiply, divide, and
 exchange instructions continue to update the relevant condition flags
@@ -305,10 +305,17 @@ instruction and has no mnemonic of its own.
 The base architecture is sequentially consistent for ordinary data reads,
 ordinary data writes, and the locked memory form of `CMPXCHG`. All observed
 data accesses MUST be consistent with a single total order that respects
-the program order of each execution context. A memory-destination
-`CMPXCHG` is one atomic read-modify-write event in that order; no observer
-can see the comparison, destination update, or expected-register update as
-a partially completed memory state.
+the program order of each execution context.
+
+An instruction may name at most two memory operand slots. When a true
+predicate executes such an instruction, its memory accesses are ordered by
+the rules in [Exceptions and Faults](appendix-c-exception-model.md#appendix-c):
+memory source reads occur in operand order, and a memory destination is
+written after all source reads. A repeated address is a separate access
+slot. Ordinary multi-memory instructions are not atomic; another execution
+context may interleave between their individual reads and writes. A
+memory-destination `CMPXCHG` is one atomic read-modify-write event in the
+total order.
 
 The memory destination of `CMPXCHG` MUST be a naturally aligned dword; a
 misaligned locked access raises `#GP`. A register destination has no shared
@@ -330,7 +337,7 @@ The base instructions can produce four synchronous exceptions:
 | Name | Vector | Cause |
 |:---|:---:|:---|
 | `#DE` | 0 | Division or remainder error |
-| `#UD` | 6 | Invalid or reserved opcode or encoding |
+| `#UD` | 6 | Invalid operand tag, invalid width, three memory operands, or another reserved encoding |
 | `#GP` | 13 | Misaligned locked memory `CMPXCHG` |
 | `#PF` | 14 | Page fault on an instruction fetch or data access |
 
@@ -353,8 +360,9 @@ For a given architectural state and a defined instruction encoding, the
 architectural result of a base instruction is fully determined. This
 includes the result when a shift or rotate count is zero or larger than
 the operand width, when a bit-scan source is zero, when a bit index is
-greater than 31, when `POP` names `r2`, and when effective-address or
-stack arithmetic wraps. The relevant entry defines each case.
+greater than 31, when `POP` names `r2`, when a source and destination
+alias, and when effective-address or stack arithmetic wraps. The relevant
+entry defines each case.
 
 The implementation is free to use any translation, caching, prefetching,
 or execution technique that preserves these architectural results. Timing
