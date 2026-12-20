@@ -1,8 +1,8 @@
 # CLAUDE.md — Project Rules for AI Agents and Collaborators
 
 This file is mandatory reading before changing NeoCISC32. It protects the
-documentation-only boundary, the current architectural decisions, and the
-publication policy.
+documentation-only boundary, the current architecture, and the publication
+policy.
 
 ## Mission and hard boundary
 
@@ -12,277 +12,272 @@ benchmark one.
 
 - **MUST NOT** add implementation code to this repository: no emulator,
   interpreter, assembler, disassembler, compiler, operating system,
-  bootloader, firmware, executable code snippets, reference model,
-  generator, test harness, CI workflow, package manifest, or build script.
-- **MUST NOT** commit rendering tools, toolchains, fonts, third-party
-  reference manuals, or private reference material. Keep local helpers
-  outside the tracked tree.
-- Permitted tracked content is: the English Markdown manual under `docs/`,
-  `README.md`, this `CLAUDE.md`, the unmodified CC-BY-SA-4.0 `LICENSE`, the
-  small `.gitignore` and `.gitattributes` files, and a release PDF only when
-  the maintainer explicitly requests a release build.
-- **During development, no PDF is produced, updated, or committed.** As of
-  revision 0.3.0 the manual is Markdown-only until the final release freeze.
-  Iteration, typo fixes, validation, and intermediate architectural revisions
-  do not trigger a PDF build. Generate a PDF only when the maintainer says it
-  is release time; a release PDF is then derived from frozen Markdown.
-- The v0.2.0 PDF is retained only in the `v0.2.0` tag and history. It is not
-  a working-tree file in revision 0.3.0 development.
+  bootloader, firmware, executable code snippets, reference model, generator,
+  test harness, CI workflow, package manifest, or build script.
+- **MUST NOT** commit rendering tools, toolchains, fonts, third-party reference
+  manuals, or private reference material. Keep local helpers outside the
+  tracked tree.
+- Permitted tracked content: English Markdown under `docs/`, `README.md`,
+  this `CLAUDE.md`, unmodified CC-BY-SA-4.0 `LICENSE`, `.gitignore`,
+  `.gitattributes`, and the three release PDFs for v0.4.0.
+- For v0.4.0 the maintainer explicitly requested the three release PDFs:
+  - `NeoCISC32-v0.4.0-Volume1-Basic-Integer-Instructions.pdf`
+  - `NeoCISC32-v0.4.0-Volume2-Privileged-Programming.pdf`
+  - `NeoCISC32-v0.4.0-Appendix.pdf`
+- After this release, development is **Markdown-only** until the maintainer
+  explicitly requests the next release PDF build. Do not rebuild PDFs during
+  ordinary development. At a requested release, rebuild all affected volumes
+  from frozen Markdown and validate them.
 
 ## Language and style
 
 - All repository prose and commit messages **MUST** be standard American
-  English (`en_US`). Do not add prose in another language or parallel
-  translations. The maintainer conversation may be in Chinese.
+  English (`en_US`). Conversation with the maintainer may be Chinese.
 - Prefer plain American spelling and usage. Use RFC 2119 keywords only for
-  normative requirements. Explain observable architecture, not
-  implementation timing or a particular microarchitecture.
+  normative requirements. Explain observable architecture, not timing or a
+  particular microarchitecture.
 - Write original explanations. The 80386 manual may inspire organization and
-  entry shape; do not reproduce its prose or imply that its encodings, modes,
-  or removed features are normative here.
-- Use code formatting consistently for mnemonics, registers, opcode values,
-  tags, fields, flags, and exception names. Prose hexadecimal uses the
-  trailing `H` convention; encoding-table bytes use uppercase hex.
-- Markdown links between chapters include the target filename and anchor,
-  such as `02-programming-model.md#flags-register`. No PDF links are kept in
-  the development tree.
+  entry shape; do not reproduce its prose or imply its legacy features are
+  normative.
+- Use code formatting for mnemonics, registers, opcode values, tags, fields,
+  flags, and exception names. Prose hexadecimal uses a trailing `H`; encoding
+  table bytes use uppercase hex.
+- Markdown links between files include the target filename and anchor. For
+  links from Volume 2 use paths relative to `docs/volume2/`; from Volume 1 or
+  appendices use paths relative to `docs/`.
 
-## Fixed architecture decisions for revision 0.3.0
+## The three-volume release
 
-Preserve these unless the maintainer explicitly approves another revision.
+- **Volume 1: Basic Integer Instructions** is finalized at v0.4.0.
+  Source: `docs/01-introduction.md`, `02-programming-model.md`,
+  `03-instruction-encoding.md`, `04-instruction-set-overview.md`,
+  `05-instruction-reference.md`, and `05a`–`05d` reference files.
+  It contains the 47 base families and the final EFLAGS/vector layout.
+  Future privileged work MUST NOT require editing Volume 1.
+- **Volume 2: Privileged Programming.** Source: `docs/volume2/01`–`06`.
+  It defines control registers, `LDCR`/`STCR`, gates, traps, `INT`/`IRET`,
+  paging, `TLBINV`, the timer, `SAVED_GIE`, and the five system family
+  entries.
+- **Appendix.** Source: `docs/appendix-a` through `appendix-e`.
+  A–D are shared flag/opcode/exception/example references; E is the compact
+  system-programming reference table. Appendices are not inside Volume 1's
+  PDF. The three PDFs use separate covers, contents, and page numbering.
+- PDF generation is local tooling only (not tracked). Historical release
+  artifacts live in their tags: v0.1.0 and v0.2.0 contain their own PDFs,
+  v0.3.0 is Markdown-only, and v0.4.0 carries the three release PDFs.
 
-### Registers, stack, and flags
+## Final Volume 1 architecture invariants
 
-1. There are 32 general registers `r0`–`r31`, all 32-bit, each with a
-   low-byte alias `r0L`–`r31L`. No high-byte register aliases and no old
-   `EAX`–`EDI` names.
-2. `r2` has the alias `rSP` and is used implicitly by `PUSH`, `POP`, `CALL`,
-   and `RET`. `EIP` remains implicit. No other implicit GPR; no accumulator,
-   high-half, loop counter, or string index.
-3. `EFLAGS` is independent, 32 bits, not a GPR. Defined bits: `CF`=0,
-   `PF`=2, `ZF`=6, `SF`=7, `OF`=11; mask `000008C5H`. Other bits read zero
-   and ignore writes. `AF` and `DF` do not exist.
-4. Explicit flag access uses `MOV` with `EFLAGS`, `CLF mask`, `STF mask`, and
-   `RVF mask`. Mask/value operations never calculate arithmetic flags.
-   `MOV src,EFLAGS` loads defined bits; `MOV EFLAGS,dst` stores the
-   zero-extended defined bits. Ordinary `MOV` does not change EFLAGS.
-5. Flat, paged 32-bit virtual memory; rings 0 (kernel), 3 (user), 1–2
-   supervisor-reserved. Paging format, privilege transitions, and privileged
-   instructions remain reserved for a later volume. No segmentation, real
-   mode, virtual-8086, decimal, string, floating-point, SIMD, coprocessor,
-   I/O, debug, or virtual-machine instructions.
-6. The base data memory model is sequentially consistent. Only a
-   memory-destination `CMPXCHG` is locked and atomic. Base exceptions are
-   `#DE`=0, `#UD`=6, `#GP`=13, `#PF`=14. `#GP` is only misaligned locked
-   `CMPXCHG`; its alignment check precedes paging and any memory `newSrc`
-   read. All results are defined; no undefined flags.
+### Registers, flags, and vectors
 
-### Uniform operand format
+1. 32 GPRs `r0`–`r31`, all 32-bit; low-byte aliases `r0L`–`r31L`; no high-byte
+   aliases or old EAX-style names.
+2. `r2` alias `rSP`; used implicitly by `PUSH`, `POP`, `CALL`, `RET`. `EIP`
+   implicit. No other implicit GPR; no accumulator, high-half, loop counter.
+3. **Final EFLAGS layout:** `CF`=0, `PF`=1, `ZF`=2, `SF`=3, `OF`=4. Defined
+   mask `0000001FH`; other bits read zero and ignore writes. AF/DF do not
+   exist. `CLF`/`STF`/`RVF` and `MOV EFLAGS` use this mask.
+4. Explicit flag access: `MOV` with `EFLAGS`, `CLF mask`, `STF mask`,
+   `RVF mask`. Ordinary `MOV` and the mask operations do not calculate
+   arithmetic flags. `MOV src,EFLAGS` loads defined bits; `MOV EFLAGS,dst`
+   stores them zero-extended; neither changes the source. Never restore
+   `EFLAGS` from a trap register—hardware does not save it.
+5. **Final exception vectors:** `#DE`=0, `#UD`=1, `#GP`=2, `#PF`=3, `#FP`=4
+   (reserved for a future FPU; no current producer); 5–15 reserved for future
+   hardware exceptions; 16–255 system use. Base integer instructions produce
+   only #DE/#UD/#GP/#PF (the base #GP reason is misaligned locked CMPXCHG;
+   Volume 2 adds privileged #GP causes).
+6. Predicate prefix remains optional single `1111cccc` (`F0`–`FF`); at most
+   one; false suppresses data reads/writes/faults but decode #UD and fetch
+   #PF remain. Prefix is counted in relative branch length. No Jcc/SETcc/
+   CMOVcc families.
 
-7. Every explicit operand of every instruction uses the new tagged operand
-   stream. There is no RX, ModR/M, SIB, R3, direction bit, opcode-embedded
-   register, or old v0.2 encoding. No dual format or legacy alias.
-8. Operand tag: bits 7:5 = kind, bits 4:0 = register code or selector:
-   - kind 0 `reg8`, tag `00H`–`1FH`;
-   - kind 1 `reg32`, tag `20H`–`3FH`;
-   - kind 2 `mem8`, tag `40H`;
-   - kind 3 `mem32`, tag `60H`;
-   - kind 4 `imm8`, tag `80H`, followed by one byte;
-   - kind 5 `imm32`, tag `A0H`, followed by four bytes;
-   - kind 6 special, tags `C0H`–`DFH`: payload 0 `EFLAGS`, 1 `REL32`
-     (followed by signed 4-byte displacement), 2 `EA` (address expression
-     only, for `LEA`), others reserved;
-   - kind 7 reserved, `#UD`.
-   For `mem8`, `mem32`, `imm8`, `imm32`, tag bits 4:0 MUST be zero.
-9. Every memory/EA tag is followed by a little-endian 16-bit address
-   descriptor:
-   - bit 15 `Bpresent`, bit 14 `Ipresent`;
-   - bits 13:12 scale (`00`=1, `01`=2, `10`=4, `11`=8);
-   - bits 11:7 base code; bits 6:2 index code; bits 1:0 dispMode
-     (`00` none, `01` disp8 signed, `10` disp32, `11` reserved).
-   - If base absent, base field MUST be zero; if index absent, index and
-     scale MUST be zero; if both absent, dispMode MUST be `10`; else `#UD`.
-     No sentinel register: all 32 can be base and all 32 index.
-10. Operand order is source-first: `src1,src2,dst`; unary/move `src,dst`.
-    Destination is last and never immediate. A repeat of a source as
-    destination is explicit in-place, not an implicit RMW.
-11. An instruction may have at most **two explicit memory operand slots**.
-    `ADD [memA],[memB],rD` and `ADD [memA],rS,[memA]` are allowed. Three
-    memory slots raise `#UD`. Repeated same-address slots count as two and
-    ordinary multi-memory instructions are not atomic. `LEA`'s `EA` and
-    implicit stack accesses do not count as explicit slots.
-12. No `Jcc`, `SETcc`, or `CMOVcc` opcode families. Optional single prefix
-    `1111cccc` (`F0H`–`FFH`) applies to the next instruction; at most one;
-    false means architectural NOP with no data accesses or data-dependent
-    faults, but decode `#UD` and instruction-fetch `#PF` still apply. Prefix
-    is part of instruction length and relative target base.
+### Unified operand format
 
-### Instruction catalog and arity
+7. Every explicit operand uses the tagged stream. No RX, ModR/M, SIB, R3,
+   direction bit, old opcode, or dual format. Tag kinds: reg8 `00–1F`, reg32
+   `20–3F`, mem8 `40`, mem32 `60`, imm8 `80`+1B, imm32 `A0`+4B; special
+   `C0` EFLAGS / `C1` REL32 / `C2` EA; others reserved `#UD`. Memory/immediate
+   tags have low five bits zero.
+8. Memory/EA address descriptor is 16-bit little-endian: bit15 Bpresent,
+   bit14 Ipresent, bits13:12 scale (1/2/4/8), bits11:7 base, bits6:2 index,
+   bits1:0 dispMode (0/1=disp8/2=disp32/3 reserved). Absent base/index fields
+   and scale zero; both absent requires disp32. No sentinel hole: all 32
+   registers usable as base and index.
+9. Operand order source-first: `src1,src2,dst`, unary/move `src,dst`; destination
+   last and never immediate. Repeating destination is explicit in-place.
+   Max two explicit memory operand slots; repeated same address counts two;
+   ordinary multi-memory operations are not atomic; three slots #UD. `EA` for
+   LEA and implicit stack accesses are not explicit memory slots.
+10. Widths: `ADD ADC SUB SBB AND OR XOR CMP TEST MOV NOT NEG INC DEC SHL/SAL
+    SHR SAR ROL ROR` byte/dword; `MOVSX/MOVZX` fixed byte→dword; all other data
+    ops and LEA dest dword-only. Byte reg/mem data on dword-only #UD. `imm8` is
+    short sign-extended dword scalar in dword scalar ops, and byte value for
+    byte/MOVSX/MOVZX sources. Shift counts/bit indexes are width-neutral low
+    five bits.
+11. 23 three-operand families: ADD ADC SUB SBB AND OR XOR MUL IMUL MULH IMULH
+    DIV REM IDIV IREM SHL SHR SAR ROL ROR BTS BTR BTC; no old two-operand
+    forms. Five non-destructive unary two-op: BSWAP INC DEC NEG NOT (no old
+    one-op forms). CMP/TEST/BT source-only no dest. `CMPXCHG rExpected,newSrc,dst`
+    remains special: expected reg32 read-write, newSrc any readable dword,
+    dst reg32/mem32, memory dst always locked/aligned/write-permission both
+    outcomes, all inputs read before writes.
+12. Memory operand atomic/ordering and flag rules of Volume 1 remain fixed;
+    no flag outputs are undefined; no AF/DF; existing undefined-free cases
+    (zero count, zero source, etc.) remain.
 
-13. Exactly **47 families**: `ADC`, `ADD`, `AND`, `BSF`, `BSR`, `BSWAP`,
-    `BT`, `BTC`, `BTR`, `BTS`, `CALL`, `CLF`, `CMP`, `CMPXCHG`, `DEC`,
-    `DIV`, `IDIV`, `IMUL`, `IMULH`, `INC`, `IREM`, `JMP`, `LEA`, `MOV`,
-    `MOVSX`, `MOVZX`, `MUL`, `MULH`, `NEG`, `NOP`, `NOT`, `OR`, `POP`,
-    `PUSH`, `REM`, `RET`, `ROL`, `ROR`, `RVF`, `SAR`, `SBB`, `SHL`,
-    `SHR`, `STF`, `SUB`, `TEST`, `XOR`. `SAL` is alias of `SHL`.
-14. The following 23 are non-destructive three-operand families with source-
-    first forms and **no old two-operand forms**:
-    `ADD`, `ADC`, `SUB`, `SBB`, `AND`, `OR`, `XOR`, `MUL`, `IMUL`, `MULH`,
-    `IMULH`, `DIV`, `REM`, `IDIV`, `IREM`, `SHL`/`SAL`, `SHR`, `SAR`,
-    `ROL`, `ROR`, `BTS`, `BTR`, `BTC`.
-    - Binary ALU: `src1,src2,dst`; `ADC`/`SBB` still take `CF` implicitly.
-    - Multiply: `src1,src2,dst`; low/high forms as named.
-    - Divide/remainder: `dividend,divisor,dst`.
-    - Shift/rotate: `value,count,dst`; count is a control value, low 5 bits.
-    - Bit modify: `bitBase,bitIndex,dst`; index is a control value, low 5 bits.
-15. `BSWAP`, `INC`, `DEC`, `NEG`, `NOT` are non-destructive two-operand
-    `src,dst`; their old single-operand in-place forms are removed.
-    `MOV`, `MOVSX`, `MOVZX`, `LEA`, `BSF`, `BSR` stay two-operand.
-    `CMP`, `TEST`, and `BT` are source-only and have no result destination.
-    `NOP` has no operands.
-16. `CMPXCHG` remains a dedicated three-operand instruction:
-    `CMPXCHG rExpected,newSrc,dst`. `rExpected` MUST be a `reg32` and is
-    read-write; `newSrc` may be any readable dword source (reg/mem/imm);
-    `dst` is `reg32` or `mem32`. Memory dst is always locked and naturally
-    aligned, requires write permission on either comparison outcome; if
-    `newSrc` and dst are both memory they are exactly the two allowed slots.
-    Alignment `#GP` is checked first; then memory `newSrc` is read, then the
-    locked dst event. All inputs are read before writes; expected is updated
-    with old dst on failure.
-17. Widths: `ADD`, `ADC`, `SUB`, `SBB`, `AND`, `OR`, `XOR`, `CMP`, `TEST`,
-    `MOV`, `NOT`, `NEG`, `INC`, `DEC`, `SHL`/`SAL`, `SHR`, `SAR`, `ROL`,
-    `ROR` are byte-or-dword; `dst` selects width (for `CMP`/`TEST`, first
-    non-immediate source; two immediates must be both `imm8` or both
-    `imm32`). `MOVSX`/`MOVZX` are fixed byte source → dword destination.
-    All other data operations and `LEA` destination are dword-only.
-    A `reg8`/`mem8` data operand on a dword-only schema raises `#UD`.
-18. `imm8` is a short dword scalar sign-extended when a dword schema accepts
-    an immediate; it is not a byte operation. Byte operations accept only
-    `imm8`, not `imm32`. Shift counts and bit indexes are width-neutral
-    control values using low five bits and may be any read mode.
-19. `MOV src,dst` uses source-first; byte/dword width comes from dst. Memory
-    to memory is allowed (two slots, not atomic). `EFLAGS` is a special
-    operand: `MOV EFLAGS,dst` writes flags to a dword reg/mem; `MOV
-    src,EFLAGS` loads defined bits from a dword reg/mem/imm. Byte with EFLAGS
-    is invalid. `MOVSX`/`MOVZX` accept byte register/memory/imm8 source and
-    dword reg/mem dest. `LEA` source is `EA` only, dest `reg32`.
-20. `JMP`/`CALL` target uses the standard operand tag: `REL32`, absolute
-    `imm32`, `reg32`, or `mem32`; byte targets raise `#UD`. `RET` has no
-    operand and opcode `23H`; `RET imm32` uses opcode `2FH` and only an
-    `imm32` operand (no `imm8`). `PUSH` takes a dword reg/mem or imm8 short /
-    imm32; `POP` takes dword reg/mem. Stack forms use `r2` implicitly.
-21. Primary map is completely reassigned: opcodes `00H`–`2FH` are the 48
-    schemas (47 families plus separate `RET imm32`), alphabetically by
-    family; `30H`–`EFH` reserved; `F0H`–`FFH` predicate prefixes. Exact
-    mapping is in Appendix B. Do not reuse v0.2 values or RX/ModRM/SIB.
-22. Flags: all v0.2 definitions apply with renamed operands. `MUL` low
-    `CF=OF` full-product overflow; `MULH`/`IMULH` clear `CF=OF`; `DIV`/
-    `REM`/`IDIV`/`IREM` clear all five on success and preserve on `#DE`;
-    shifts/rotates use count&31, zero count no change; bit tests set CF/clear
-    OF/SF/PF and preserve ZF; `BSF`/`BSR` zero source sets ZF and leaves dst
-    unchanged (memory dst not written); `CMPXCHG` flags from old expected −
-    old dst. No AF/DF/undefined outputs.
+## Privileged programming invariants (Volume 2)
 
-### Removed forms and legacy exclusions
+### Control registers and instructions
 
-23. No old two-operand form of any of the 23 converted families; no old
-    one-operand in-place form of `BSWAP`/`INC`/`DEC`/`NEG`/`NOT`. No RX,
-    ModR/M, SIB, R3, direction bit, immediate-width opcode groups, or old
-    v0.2 opcode values.
-24. All v0.2 removals remain: `CLC`, `STC`, `CMC`, `CLD`, `STD`, `PUSHAD`,
-    `POPAD`, `PUSHFD`, `POPFD`, `LEAVE`, `CDQ`, `RCL`, `RCR`, `LOOP`,
-    `LOOPE`, `LOOPNE`, `JECXZ`, `XCHG`, `CMOVcc`, `Jcc`, `SETcc`, `MOVS`,
-    `STOS`, `LODS`, `SCAS`, `CMPS`, repeat/string state, AF, DF.
-25. Three or more explicit memory operands are forbidden; no absolute
-    `imm8` JMP/CALL target; no `imm8` RET adjustment; no byte multiply/
-    divide/bit-operate/CMPXCHG; no `MOV` to immediate.
+13. Control register file implicit, each 32-bit, index full 32-bit. Assigned:
+    - `00H`–`1FH` CPUID0–31: read-only zero, any CPL can LDCR; STCR #GP.
+    - `20H` CMS; `21H` TRAP_EIP; `22H` TRAP_CAUSE; `23H` PF_ADDR;
+      `24H` TIMER_COUNT; `25H` TIMER_COMPARE; `26H` TIMER_CTRL_STATUS;
+      `27H` PT_BASE; `10000H+2v` handler; `10000H+2v+1` gate attr.
+    - Other index #UD. All 20–27 and gates are Kernel-only; insufficient
+      privilege/write to read-only whole register #GP. Reserved fields read
+      zero/write ignore unless stated.
+14. `LDCR crIndex,dst`: crIndex imm32/reg32; **dst reg32 only**. `STCR src,crIndex`:
+    src and crIndex imm32/reg32 only. No memory, imm8, reg8, or other tags;
+    otherwise #UD. Not privileged opcodes; per-CR access checks. No EFLAGS
+    change. Index snapshot before writing dst/CR. An unassigned imm32 index
+    is a decode #UD even under a false predicate; an unassigned reg32 index
+    is an execution-time #UD suppressed by a false predicate.
+15. CMS bits: 1:0 CPL RO; 3:2 RET_CPL RW; 4 GIE; 5 PE (paging enable);
+    10 SAVED_GIE; others reserved. No IPL. Any `STCR` to `CMS` or `PT_BASE`
+    invalidates all TLB, even if PE is unchanged. RET_CPL and SAVED_GIE are
+    hardware-written on trap; Kernel may
+    read/write for contexts.
+16. `TRAP_CAUSE` low8 vector, high24 error code. For #PF bits 8=P,9=W,10=U,
+    11=X,12=RSVD; other errors zero. `PF_ADDR` is last #PF virtual address,
+    only updated on #PF. `TRAP_EIP` state depends on exception/INT/hardware.
+17. Gate attr bits: 0 ENABLE, 2:1 DPL, 4:3 TARGET_CPL; rest reserved. No
+    vector bitmap and no priority/IPL. 256 gates at 10000H–101FFH.
+
+### Traps, INT/IRET, GIE
+
+18. Vector-space rules: synchronous exceptions 0–4; hardware interrupt sources
+    (timer/external) must use 16–255; software `INT` may use any 0–255 subject
+    to its gate. `INT` ignores GIE; source any readable tag, low8 vector.
+19. Software INT gate conditions: ENABLE=1, current CPL ≤ DPL, TARGET_CPL ≤
+    current CPL; else #GP. Hardware gate conditions: vector16–255, GIE=1,
+    ENABLE=1, TARGET_CPL ≤ current CPL; otherwise not eligible (no state
+    change). Synchronous exceptions ignore GIE/DPL, require ENABLE=1 and
+    TARGET_CPL ≤ current CPL; if gate unusable -> fatal stop. #FP reserved.
+20. On any trap with vector v/error err, hardware atomically:
+    `TRAP_EIP←return EIP`, `CMS.RET_CPL←CPL`, `CMS.SAVED_GIE←GIE`,
+    `CMS.CPL←gate.TARGET_CPL`, `CMS.GIE←0`, `TRAP_CAUSE←(err<<8)|v`, and on
+    #PF `PF_ADDR←faulting VA`, then `EIP←handler`. It MUST NOT write stack,
+    change rSP/EFLAGS/GPRs/PE/PT_BASE. Trap entry saves minimal EIP/CPL/GIE.
+21. `IRET`: require RET_CPL ≥ current CPL else #GP; then EIP←TRAP_EIP,
+    CPL←RET_CPL, GIE←SAVED_GIE. It never restores/alters EFLAGS or rSP and
+    never pops a stack; OS restores those and general registers. A false
+    predicate suppresses return. IRET cannot raise privilege.
+22. Single trap state set. Nested traps overwrite EIP/cause/RET_CPL/SAVED_GIE;
+    handler must software-save before re-enabling GIE or using INT. No automatic
+    nested save. `GIE` is cleared atomically on entry; old GIE is saved in
+    SAVED_GIE and restored by IRET. No priority; hardware eligible pending
+    sources choose lowest vector.
+23. Hardware saves no GPR/EFLAGS/rSP. OS entry code must switch stack/save
+    context in software before using stack; single-core scratch via kernel
+    absolute memory assumed. Trap does not switch page-table root. Handler
+    code/entry scratch/kernel stack must be mapped supervisor/exec under
+    current root. SMP is not supported by these control registers.
+24. Timer: `TIMER_COUNT` increments while ENABLE; compare match sets PENDING;
+    one-shot clears ENABLE, periodic resets count. CR26 bits 0 ENABLE,1
+    PERIODIC,2 IRQ_ENABLE,15:8 VECTOR (16–255 if IRQ enable),31 PENDING
+    RO/W1C. STCR leaving IRQ_ENABLE=1 with VECTOR<16 -> #GP no change.
+    Delivery clears pending. Interrupt priority absent; lowest vector wins.
+25. MMU: `PT_BASE` bits31:12 root physical base, low12 reserved; `CMS.PE`
+    paging enable. 10+10+12, 4KB and 4MB PS PDE. Entry bits V0,R1,W2,X3,U4,
+    A5,D6,PS7(PDE only), software11:8, physical31:12 (large PDE 31:22, bits
+    21:12 zero). Effective 4KB R/W/X/U = AND PDE/PTE; 4MB only PDE. CPL3
+    requires U all levels; CPL0–2 ignore U. R/W/X independent. Hardware A/D.
+    #PF uses vector3, TRAP_CAUSE bits, PF_ADDR. `TLBINV` opcode34 all, 35
+    `va` imm32/reg32 only; K only. Any STCR to CMS or PT_BASE flushes all.
+    No ASID. A/D page-walk updates can survive a later fault; they are
+    metadata and excluded from data-memory rollback.
+26. New opcodes extend base map: 30H LDCR, 31H STCR, 32H INT, 33H IRET,
+    34H TLBINV, 35H TLBINV va. Families 47+5=52; schemas 48+6=54; defined
+    bytes 00–35; reserved 36–EF (186); prefix F0–FF (16); total 256. New
+    system instructions do not modify EFLAGS. Do not add other opcodes,
+    control registers, vector priority, IPL, stack-pushed trap frames, or
+    hardware SP/flags saving without explicit approval.
+
+## Removed/excluded forms
+
+27. No old two-op forms of converted families, no single-op unary forms, no
+    RX/ModR/M/SIB/R3/direction bit/v0.2 opcode values.
+28. Removed legacy families remain absent: CLC STC CMC CLD STD PUSHAD POPAD
+    PUSHFD POPFD LEAVE CDQ RCL RCR LOOP LOOPE LOOPNE JECXZ XCHG CMOVcc Jcc
+    SETcc MOVS STOS LODS SCAS CMPS; no repeat/string state; AF/DF gone.
+29. Volume 2 excludes floating-point execution, SIMD, I/O-space, cache
+    control, debug, virtualization, priority interrupt controller, ASID/PCID,
+    SMP per-core bases, and OS policy. `#FP` is reserved only.
 
 ## Decision control
 
-Ask the maintainer before changing any of these: instruction set membership
-or family count; register/flag/exception definitions; opcode assignment;
-operand tag values or kinds; address-descriptor bit layout or presence
-rules; source-first order; three-operand vs two-operand status; memory-slot
-limit or two-memory semantics; packed/format or width rules; memory ordering;
-or reintroducing a removed family or format. For editorial fixes that do not
-change normative behavior, proceed. If a genuine ambiguity remains, ask and
-record the answer before writing around it.
+Ask before changing family counts, opcodes, EFLAGS layout/vector numbering,
+operand tag/address rules, any CR index/bit, gate rules, trap state, GIE/
+SAVED_GIE behavior, MMU formats, timer behavior, or reintroducing removed
+features. Editorial fixes that do not change normative behavior may proceed;
+record answers to real ambiguities before writing around them.
 
 ## Source of truth and synchronization
 
-- `docs/*.md` are the source of truth. No PDF is maintained during
-  development; do not build one unless the maintainer requests release.
-- Documentation order: `01-*`, `02-*`, `03-*`, `04-*`,
-  `05-instruction-reference.md`, `05a-reference-adc-to-bts.md`,
-  `05b-reference-call-to-jmp.md`, `05c-reference-lea-to-push.md`,
-  `05d-reference-rem-to-xor.md`, appendices A–D. Reference continuation files
-  begin with `##`.
-- Each instruction entry uses: `## MNEMONIC — Name`; `Opcode | Instruction
-  | Description` table; `**Operation**`; `**Description**`; `**Flags
-  Affected**`; `**Exceptions**`; optional `**Notes**`. Every flag not named
-  stays unchanged. All operands use uniform tags; no RX/R3 tables.
-- After changing a rule update all affected entries, overview, category
-  statements, flag/exception/opcode appendices, examples, README/CLAUDE as
-  needed. Check links and stale old-format language.
-- No tool intermediates in the repository. `.gitignore` covers PDFs and
-  local build/render/tooling artifacts. Do not commit caches or toolchains.
+- Markdown is normative. For v0.4.0 three release PDFs are derived artifacts.
+  After release, do not rebuild PDFs until an explicit next release request.
+- Volume 1 sources are root docs 01–05d; Volume 2 is `docs/volume2/`;
+  appendices are root `docs/appendix-a`..`appendix-e`.
+- Instruction entries use `## MNEM — Name`, `Opcode | Instruction |
+  Description`, then Operation, Description, Flags Affected, Exceptions,
+  optional Notes. No RX/R3 tables. All system instruction entries use same
+  format.
+- Update every affected reference, appendix, example, README/CLAUDE statement
+  together. Check links and stale numbers.
+- No toolchain/intermediates in repo. `.gitignore` excludes development PDFs
+  except the three v0.4.0 release PDFs explicitly unignored.
 
-## Verification checklist for any change
+## Verification checklist
 
-1. Read affected files before editing; use targeted edits when possible.
-2. Recompute tags both ways: reg/imm tags, all 32 base/index possibilities,
-   no-index/no-base canonical rules, displacement sizes, max length 20/21.
-3. Check every opcode assignment against Appendix B, the reference entries,
-   and the 48-schema map: 00–2F defined, 30–EF reserved, F0–FF prefix.
-4. Check arity/source order for every entry; confirm old two-operand forms of
-   the 23 converted families are absent and no single-operand unary form
-   remains.
-5. Check widths: byte-or-dword set; dword-only set; `MOVSX`/`MOVZX`
-    exception; `imm8` short scalar; byte-data-on-dword-only `#UD`; control counts.
-6. Check memory slots ≤2 for every encoding and all examples; verify two
-   memory sources, same-address two-slot RMW, and three-memory rejection.
-7. Check `CMPXCHG` expected `reg32`, memory `newSrc`, two memory slots,
-   `#GP` before paging/source read, destination write permission both paths.
-8. Check flags: only CF/PF/ZF/SF/OF; all defined; no AF/DF; check special
-   `MOV` forms and zero count/source, large count, division edge cases.
-9. Run Markdown checks: table cell count, heading anchors, local links,
-    code fences, unfinished-marker/UTF-8/non-English scan, `git diff --check`.
-10. Do not generate a PDF during development. At an explicitly requested
-    release, build once from frozen Markdown and inspect metadata, contents,
-    bookmarks, links, dense tables, and pages before committing the release
-    PDF.
+1. Volume 1: 47 base families, 48 base schemas 00–2F, flags mask1F bits0–4,
+   vectors 0–4, no AF/DF, no old forms, links and tables valid.
+2. Volume 2: CR map indices/access, LDCR/STCR tags, CMS bits, SAVED_GIE,
+   gate attr, INT/IRET, hardware vector range, 16–255 timer, PTE/PDE rules,
+   no priority/IPL, no stack-save claims.
+3. Appendix: map 54 defined/186 reserved/16 prefix =256, new system schemas
+   present, A–E updated, flags/exception examples use new layout/vectors.
+4. PDFs: build three from frozen Markdown with separate covers/contents/page
+   numbering using local untracked toolchain; inspect metadata, bookmarks,
+   links, dense tables, and representative pages; names exactly as README.
+5. Run Markdown checks (tables, fences, links/anchors, markers, English,
+   trailing whitespace), `git diff --check`, and exact staged file review.
+6. Keep v0.1.0/v0.2.0/v0.3.0 tags and history intact; commit v0.4.0, tag,
+   fast-forward push main and tag.
 
-## Git and remote handling
+## Git and remote
 
-Use the Git executable configured on the machine; on the current Windows
-workstation, the MSYS Git executable may need its full path. Remote `origin`,
-branch `main`. Keep the annotated tags `v0.1.0` and `v0.2.0` on their original
-commits; never rewrite shared history or force-push. Stage intended files
-explicitly; no blind bulk staging that could include PDF/tool artifacts.
-Commit messages are clear imperative English. Fetch before final
-integration; push ordinary fast-forward `main` and the release tag.
+Use MSYS Git on this workstation if needed. Never force-push/rewrite history.
+Stage intended files explicitly; include the three PDFs and removed old PDFs
+as appropriate. Push ordinary fast-forward main plus the v0.4.0 tag.
 
-## Licensing and attribution
+## License
 
-The repository documentation and any release PDF are licensed under
-**Creative Commons Attribution-ShareAlike 4.0 International
-(CC-BY-SA-4.0)**. Keep `LICENSE` legal text unmodified. Attribution should
-name the NeoCISC32 Project and contributors, cite the manual/revision, link
-the license, and indicate modifications when redistributing adapted material.
-Third-party background works remain under their own terms and must not be
-copied into this repository.
+Documentation and release PDFs are CC-BY-SA-4.0; keep `LICENSE` unchanged.
+Attribute NeoCISC32 Project/contributors, cite manual/revision, link the
+license, indicate modifications; third-party background material is not
+project content.
 
 ## Current publication
 
-- Revision: **0.3.0**, development snapshot, December 2026.
-- Manual: *NeoCISC32 Instruction Set Architecture Manual, Volume 1: Base
-  Integer Architecture*.
-- Source: `docs/**/*.md`; **no PDF in the current development tree**.
-- Previous editions: tags `v0.1.0` (05a7300) and `v0.2.0` (5ac04f4); v0.2.0
-  includes the last published PDF, retained only in its tag/history.
-- Families: **47**; opcode schemas: **48**; defined primary bytes: **48**
-  (`00H`–`2FH`); reserved non-prefix bytes: **192** (`30H`–`EFH`); predicate
-  prefixes: **16** (`F0H`–`FFH`); total **256**.
-- Three-operand families: **23**; special three-operand `CMPXCHG`: 1;
-  unary non-destructive two-operand: 5; maximum explicit memory slots: 2.
-- Release PDF: deferred until an explicit final-release request.
+- Revision **0.4.0**, December 2026.
+- Volume 1 finalized (47 families, 48 schemas at 00–2F, EFLAGS bits0–4 mask1F,
+  vectors0–4 with #FP reserved).
+- Volume 2 privileged programming adds five families/six schemas at 30–35:
+  LDCR, STCR, INT, IRET, TLBINV/TLBINV va.
+- Total 52 families, 54 schemas, 54 defined primary bytes 00–35, 186 reserved
+  36–EF, 16 predicate bytes F0–FF.
+- Three release PDFs listed above; no v0.2.0 PDF or other development PDF in
+  current tree.
+- Previous tags: v0.1.0, v0.2.0, v0.3.0.

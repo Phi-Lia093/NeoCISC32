@@ -1,6 +1,6 @@
 # Instruction Encoding
 
-NeoCISC32 revision 0.3.0 uses variable-length, byte-aligned instructions.
+NeoCISC32 revision 0.4.0 uses variable-length, byte-aligned instructions.
 An instruction consists of an optional predicate prefix, one opcode byte,
 and a schema-defined sequence of tagged operands. Every explicit operand—
 register, memory, immediate, relative target, or special—is encoded in the
@@ -368,7 +368,7 @@ instruction is not an atomic read-modify-write.
 There is no RX extension, no RX.R/RX.X/RX.B field, no ModR/M, no SIB, no R3
 byte, no direction bit, no opcode-embedded `+rd` field, and no immediate
 group extension. The old two-operand and one-operand in-place forms of the
-converted instructions are not aliases in revision 0.3.0. Old v0.2 opcode
+converted instructions are not aliases in revision 0.4.0. Old v0.2 opcode
 numbers have no meaning in this map.
 
 ## How to read the instruction reference

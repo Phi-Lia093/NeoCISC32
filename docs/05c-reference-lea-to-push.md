@@ -55,10 +55,10 @@ invalid for that form.
 DST ← SRC;
 
 (* source EFLAGS, destination is reg32 or mem32 *)
-DST ← ZeroExtend32(EFLAGS AND 000008C5H);
+DST ← ZeroExtend32(EFLAGS AND 0000001FH);
 
 (* source is reg32, mem32, imm8, or imm32; destination EFLAGS *)
-EFLAGS ← (SRC AND 000008C5H);
+EFLAGS ← (SRC AND 0000001FH);
 
 (* no form performs an arithmetic flag update *)
 ```

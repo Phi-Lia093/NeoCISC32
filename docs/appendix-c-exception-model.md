@@ -2,17 +2,18 @@
 
 This appendix consolidates synchronous exception behavior, multi-memory
 access ordering, atomic rules, and the base memory ordering of revision
-0.3.0. The descriptor layout and exception-delivery mechanism remain
-reserved for the system-programming volume.
+0.4.0. The control-register/gate layout and trap-delivery procedure are
+defined in Volume 2 and summarized in Appendix E.
 
 ## Base exception set
 
 | Name | Vector | Architectural cause |
 |:---|:---:|:---|
 | `#DE` | 0 | Division or remainder error in `DIV`, `REM`, `IDIV`, or `IREM` |
-| `#UD` | 6 | Invalid or reserved opcode, operand encoding, width, or memory count |
-| `#GP` | 13 | Misaligned locked memory `CMPXCHG` |
-| `#PF` | 14 | Page fault on an instruction fetch or data access |
+| `#UD` | 1 | Invalid or reserved opcode, operand encoding, width, or memory count |
+| `#GP` | 2 | Misaligned locked memory `CMPXCHG`, or a privileged/gate access violation defined in Volume 2 |
+| `#PF` | 3 | Page fault on an instruction fetch or data access |
+| `#FP` | 4 | Reserved for a future floating-point unit; no current instruction produces it |
 
 No other synchronous exception is produced by a base integer instruction
 in this edition. There is no alignment exception for ordinary loads and
@@ -38,7 +39,13 @@ exception, and no string restart state.
   or an `rExpected` that is not `reg32` in `CMPXCHG`;
 - an invalid operand role, such as an immediate destination or an `EA`
   operand outside `LEA`;
-- a third explicit memory operand.
+- a third explicit memory operand;
+- for system instructions, an unsupported operand tag or an unassigned
+  control-register index (Volume 2).
+
+For `LDCR`/`STCR`, an unassigned `imm32` index is a decode error and raises
+`#UD` even under a false predicate. An unassigned index supplied in a
+`reg32` is an execution-time check and is suppressed by a false predicate.
 
 Decoders MUST validate the complete instruction, including a false-predicate
 instruction, because its length must be known before it can be skipped.
@@ -64,7 +71,8 @@ written. A false predicate suppresses zero-divisor and overflow checks.
 
 ## General-protection exception
 
-`#GP` is raised only when `CMPXCHG` has a memory destination whose effective
+For the base integer instruction set, `#GP` is raised when `CMPXCHG` has a
+memory destination whose effective
 address is not a multiple of four. The locked dword must be naturally
 aligned. The fault occurs before any memory write, before the destination or
 expected register is updated, and before a successful atomic completion.
@@ -75,15 +83,20 @@ otherwise inaccessible. It is also checked before reading a memory `newSrc`,
 so the destination's alignment rule has priority over a possible `#PF` on
 that second memory source.
 
+In the complete architecture, `#GP` is also the exception for insufficient
+privilege, a write to a read-only control register, an invalid or disabled
+gate that cannot satisfy a software `INT`, and an `IRET` that would raise
+privilege. Those causes are defined in Volume 2.
+
 ## Page-fault exception
 
 `#PF` is raised when an instruction fetch or a required data access cannot
 be completed under the paging translation and access rules. This includes a
 non-present page, a permission violation, and a multi-byte operand extending
 past `FFFFFFFFH`. An implementation MAY detect the fault before or during
-the access, but it MUST present the architectural state below. The format of
-a page-fault error code and faulting-address registers remain reserved for
-the system-programming volume.
+the access, but it MUST present the architectural state below. Volume 2
+defines the page-fault error code in `TRAP_CAUSE` and the faulting address
+in `PF_ADDR`.
 
 For an instruction fetch, saved `EIP` is the address of the unfetchable
 instruction or prefix. If a preceding instruction transferred control to that
@@ -109,7 +122,8 @@ ordinary non-`CMPXCHG` instruction executing with a true predicate:
 4. if the destination address is also a source address, it is still a
    separate source read and a separate later destination write;
 5. a fault on any required read or write leaves all general registers,
-   flags, and memory unchanged.
+   flags, and data memory unchanged. Page-walk A/D updates are metadata and
+   may already have been made; see Volume 2.
 
 The access order is architectural; implementations may forward or coalesce
 internal work only when the observable results and fault behavior are
@@ -139,22 +153,33 @@ locked destination remains the only atomic operation.
 
 ## Fault precision
 
-All base exceptions are synchronous and precise.
+All base exceptions are synchronous and precise. The faulting instruction
+does not partially complete; trap delivery additionally records the cause and
+saves the minimal return state in the control registers defined in Volume 2.
+Hardware A/D updates performed during page translation are not data-memory
+writes and are not rolled back by a later fault. A faulting instruction may
+therefore leave leaf `A` and/or `D` set in entries it translated before the
+fault; its general-register, EFLAGS, and data-memory effects are still
+suppressed.
 
-- On `#UD`, all architectural register state and memory state are unchanged.
-  Saved context identifies the first byte of the invalid instruction or
-  prefix.
-- On `#DE` or `#GP`, all architectural register state, flags, and memory
-  state are unchanged.
+- On `#UD`, general-register, EFLAGS, and data-memory state are unchanged;
+  page-walk A/D metadata may have been updated during instruction fetch.
+  `TRAP_EIP` identifies the first byte of the invalid instruction or prefix.
+- On `#DE` or `#GP`, general-register, EFLAGS, and data-memory state are
+  unchanged. Page-table A/D bits may already have been set by translations
+  performed before the fault.
 - For a non-control instruction, a `#PF` raised while performing a true
-  predicate's instruction leaves all architectural registers, flags, and
-  memory unchanged. This includes instructions with two memory operands.
+  predicate's instruction leaves general registers, flags, and data memory
+  unchanged, apart from page-walk A/D metadata. This includes instructions
+  with two memory operands.
 - A false predicate suppresses source reads, destination writes, stack
   updates, lock acquisition, data page faults, `#GP`, and `#DE` from the
-  skipped instruction. It does not suppress `#UD` from invalid encoding,
-  width, or memory count, or `#PF` from fetching instruction bytes.
+  skipped instruction, and for system instructions it suppresses an
+  unassigned-index `#UD` whose index comes from a register. It does not
+  suppress `#UD` from invalid encoding, width, or memory count, or `#PF`
+  from fetching instruction bytes.
 - A fault on fetching the target instruction after a completed `JMP`, `CALL`,
-  or `RET` does not undo that completed transfer. Saved `EIP` is the target.
+  or `RET` does not undo that completed transfer. `TRAP_EIP` is the target.
 
 This precision rule describes architectural state presented to the handler;
 it does not require any particular pipeline, checkpoint, or rollback
@@ -197,10 +222,13 @@ same-address `ADD [EA],rS,[EA]`, is not automatically atomic. There is no
 unlocked memory variant of `CMPXCHG`, no standalone `LOCK` prefix, and no
 load-linked/store-conditional primitive in this revision.
 
-## System-programming boundary
+## Trap delivery
 
-The handlers for these exceptions, the stack on which context is saved,
-privilege transitions, and gate descriptors are defined only by the future
-system-programming volume. This appendix defines causes and fault guarantees
-of base instructions, not the system software interface for delivering an
-exception.
+Each exception is delivered through a vector gate defined in Volume 2.
+Hardware saves only the return EIP, the old CPL, and the old GIE in
+`TRAP_EIP`, `CMS.RET_CPL`, and `CMS.SAVED_GIE`; it records the vector and
+error code in `TRAP_CAUSE`, and changes `EIP`, `CPL`, and `GIE` according
+to the gate. It does not push a stack frame and does not save `rSP`, EFLAGS,
+or general registers. The operating-system handler is responsible for those
+items. A disabled or invalid gate for a synchronous exception results in a
+fatal processor state.

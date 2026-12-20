@@ -58,20 +58,20 @@ The destination is implicit EFLAGS. There is no old RX/ModR/M mask form.
 **Operation**
 
 ```text
-mask ← SRC AND 000008C5H;
+mask ← SRC AND 0000001FH;
 EFLAGS ← EFLAGS AND (NOT mask);
 ```
 
 **Description**
 
 Clears the defined flags selected by the dword mask. Bit 0 selects `CF`,
-bit 2 `PF`, bit 6 `ZF`, bit 7 `SF`, and bit 11 `OF`. Reserved mask and
+bit 1 `PF`, bit 2 `ZF`, bit 3 `SF`, and bit 4 `OF`. Reserved mask and
 EFLAGS bits are ignored. A zero mask changes nothing. No arithmetic result
 or other flag is calculated.
 
 **Flags Affected**
 
-Only bits of EFLAGS selected by `mask AND 000008C5H` are cleared; all other
+Only bits of EFLAGS selected by `mask AND 0000001FH` are cleared; all other
 flags are unchanged.
 
 **Exceptions**

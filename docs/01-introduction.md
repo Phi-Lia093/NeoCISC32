@@ -3,34 +3,34 @@
 NeoCISC32 is a 32-bit complex instruction set computer (CISC) instruction set
 architecture for architectural study, teaching, and the development of
 independently specified tools. This manual is the normative definition of
-**Volume 1: Base Integer Architecture, revision 0.3.0**.
+**Volume 1: Basic Integer Instructions, revision 0.4.0**.
 
-Revision 0.3.0 is a breaking redesign of the operand and instruction
-encoding. It keeps the 32 general registers, independent `EFLAGS`, predicate
-prefix, stack rules, and base exception model of revision 0.2.0, but removes
-the RX, ModR/M, SIB, R3, and other packed selector fields of revision 0.2.0.
-Every explicit operand is now a self-describing operand in one
-uniform format. The ordinary data-processing instructions use non-destructive
-three-operand forms.
+Revision 0.4.0 **finalizes Volume 1**. The base instruction set and its
+operand encoding are the uniform tagged architecture introduced in revision
+0.3.0, with the final flag layout and exception-vector numbering defined in
+this revision. Privileged programming, control registers, traps, the MMU,
+and the core timer live in the separate Volume 2 and Appendix volumes; future
+changes to those areas do not alter this base volume.
 
 The design starts from the programmer-visible character of the Intel 80386:
 a compact register file, variable-length instructions, register-to-memory
 operations, conditional execution, and a rich memory-addressing syntax.
-It is not an Intel 80386 clone. Revision 0.3.0 defines its own operand
+It is not an Intel 80386 clone. Revision 0.4.0 defines its own operand
 format, instruction catalog, flags interface, and predicate prefix. No binary
 or assembly compatibility with the 80386 or with NeoCISC32 revision 0.1.0
 or 0.2.0 is implied.
 
-## Development status
+## Publication status
 
-Revision 0.3.0 is a **development snapshot**. During development, the
-repository carries Markdown source only. A PDF is intentionally not produced
-or tracked for an intermediate development revision; the final PDF is built
-only at the release point, from the frozen Markdown. The Markdown files under
-`docs/` are the current source of truth.
+Revision 0.4.0 is the **final release of Volume 1**. The normative Markdown
+sources remain under `docs/`; a PDF is generated from the frozen sources for
+this release. Privileged/OS features are specified in Volume 2, which was
+split out so that further system-architecture work does not require changing
+this volume. See [Manual organization](#manual-organization) for the division
+of the three volumes.
 
 The base integer specification in these chapters is normative for revision
-0.3.0. Implementation timing, microarchitectural organization, and a concrete
+0.4.0. Implementation timing, microarchitectural organization, and a concrete
 processor design remain outside the scope of this volume.
 
 ## Design goals
@@ -120,8 +120,9 @@ The following architectural areas are included:
 - the implicit instruction pointer `EIP`;
 - the independent 32-bit `EFLAGS` register and its `MOV`, `CLF`, `STF`, and
   `RVF` access instructions;
-- flat, paged 32-bit virtual memory and the privilege direction described
-  in [Programming Model](02-programming-model.md#programming-model);
+- the architectural direction for flat, paged 32-bit virtual memory and four
+  privilege levels described in [Programming Model](02-programming-model.md#programming-model);
+  their privileged implementation is defined in Volume 2;
 - a uniform tagged operand format for every explicit operand, with
   register, memory, immediate, relative-target, and special operands;
 - a complete 16-bit address descriptor with independent base and index
@@ -133,16 +134,15 @@ The following architectural areas are included:
 - the optional 8-bit predicate prefix and all sixteen condition codes;
 - at most two memory operand slots per instruction, including permitted
   forms with two memory sources and a register destination;
-- the flag rules in [Appendix A](appendix-a-flag-rules.md#flag-setting-rules),
-  the complete primary map in [Appendix B](appendix-b-opcode-map.md#appendix-b),
-  and the base exception and memory-ordering rules in
-  [Appendix C](appendix-c-exception-model.md#appendix-c).
+- the flag equations, complete primary map, base exception rules, worked
+  examples, and system reference tables collected in the separate Appendix
+  volume.
 
 The following areas are reserved for later volumes or are excluded:
 
-- privilege-transition mechanisms, page-table formats, control registers,
-  interrupt and trap gates, interrupt delivery, and privileged system
-  instructions;
+- privileged programming: control registers, traps and gates, paging
+  implementation, interrupt delivery, and privileged system instructions.
+  These are specified in Volume 2, not in this volume;
 - floating-point, SIMD, coprocessor, multimedia, I/O-space, cache-control,
   debug, performance-monitoring, and virtual-machine instructions;
 - strings, repeat prefixes, block register save and restore instructions,
@@ -153,10 +153,24 @@ The following areas are reserved for later volumes or are excluded:
 An instruction omitted from this edition is not implicitly available. Its
 opcode remains reserved until a later revision assigns it.
 
+## Changes in revision 0.4.0
+
+Revision 0.4.0 is the final base volume. Relative to revision 0.3.0:
+
+- the five defined EFLAGS flags now occupy bits 0–4: `CF`=0, `PF`=1, `ZF`=2,
+  `SF`=3, `OF`=4. The defined mask is `0000001FH`;
+- exception vectors are renumbered to `#DE`=0, `#UD`=1, `#GP`=2, `#PF`=3,
+  and `#FP`=4 (reserved for a future FPU); vectors 5–15 remain reserved for
+  future hardware exceptions;
+- privileged programming is moved to Volume 2, and all technical appendices
+  are collected in the separate Appendix volume;
+- the base integer instructions, operand format, predicate prefix, and
+  ordinary data/address rules otherwise remain the revision 0.3.0 design.
+
 ## Changes from revision 0.2.0
 
-Revision 0.3.0 is not source-, binary-, or assembly-compatible with revision
-0.2.0.
+Revision 0.3.0 first introduced the uniform tagged operand format. Those
+changes remain in the finalized base volume:
 
 - RX, ModR/M, SIB, R3, and direction bits are removed. Every operand is now
   encoded by the uniform operand tag and, for memory, the 16-bit address
@@ -186,9 +200,6 @@ Revision 0.3.0 is not source-, binary-, or assembly-compatible with revision
 - The right for any instruction to appear under a predicate prefix is
   unchanged. The prefix remains one byte `1111cccc`; the prefix is included
   in the instruction length and in relative-target calculations.
-- Revision 0.3.0 is developed as Markdown only. A PDF is deferred until the
-  final release freeze and is not part of this development snapshot.
-
 The following revision 0.2.0 removals remain in force: `CLC`, `STC`, `CMC`,
 `CLD`, `STD`, `PUSHAD`, `POPAD`, `PUSHFD`, `POPFD`, `LEAVE`, `CDQ`, `RCL`,
 `RCR`, `LOOP`, `LOOPE`, `LOOPNE`, `JECXZ`, `XCHG`, `CMOVcc`, `Jcc`,
@@ -206,11 +217,12 @@ width rules, operand order, and the memory-operand limit.
 groups the remaining instructions by purpose. [Instruction Set Reference](05-instruction-reference.md#instruction-set-reference)
 is the alphabetical instruction dictionary.
 
-Appendix A gives the flag equations and explicit flag access rules.
-Appendix B gives the complete primary opcode map, tag layout, address
-descriptor, and operand-role restrictions. Appendix C defines the base
-exception, atomic, and ordering model. Appendix D supplies worked encodings,
-semantic test vectors, and a glossary.
+The separate **Volume 2: Privileged Programming** documents `LDCR`, `STCR`,
+the control-register file, system instructions, gates, traps, `INT`/`IRET`,
+the MMU, and the core timer. The separate **Appendix** volume gives the flag
+equations, complete primary opcode map, exception and memory-ordering model,
+worked encodings, semantic test vectors, glossary, and system reference
+tables.
 
-The Markdown chapters under `docs/` are the source of truth during this
-development revision. A generated PDF is not maintained until release.
+The Markdown sources are normative. The v0.4.0 release PDFs are generated
+from the frozen Markdown of the three volumes.

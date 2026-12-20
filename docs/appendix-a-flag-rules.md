@@ -1,7 +1,7 @@
 # Appendix A — Flag-Setting Rules {#flag-setting-rules}
 
 This appendix defines the flag calculations referenced by the instruction
-entries. All results are architectural. Revision 0.3.0 has no undefined
+entries. All results are architectural. Revision 0.4.0 has no undefined
 flag outputs; an entry that says a flag is unchanged means that it retains
 its previous value.
 
@@ -12,29 +12,29 @@ its previous value.
 | Bit | Flag |
 |:---:|:---|
 | 0 | `CF` |
-| 2 | `PF` |
-| 6 | `ZF` |
-| 7 | `SF` |
-| 11 | `OF` |
+| 1 | `PF` |
+| 2 | `ZF` |
+| 3 | `SF` |
+| 4 | `OF` |
 
 All other bits are reserved, read as zero, and ignore writes. The mask of
 defined flags is:
 
 ```text
-DEFINED_FLAGS_MASK = 000008C5H
+DEFINED_FLAGS_MASK = 0000001FH
 ```
 
 `CLF mask`, `STF mask`, and `RVF mask` apply only `mask AND
 DEFINED_FLAGS_MASK`:
 
 ```text
-CLF:  EFLAGS ← EFLAGS AND NOT (mask AND 000008C5H)
-STF:  EFLAGS ← EFLAGS OR       (mask AND 000008C5H)
-RVF:  EFLAGS ← EFLAGS XOR      (mask AND 000008C5H)
+CLF:  EFLAGS ← EFLAGS AND NOT (mask AND 0000001FH)
+STF:  EFLAGS ← EFLAGS OR       (mask AND 0000001FH)
+RVF:  EFLAGS ← EFLAGS XOR      (mask AND 0000001FH)
 ```
 
 `MOV src, EFLAGS` (source-first syntax) replaces EFLAGS with
-`source AND 000008C5H` and performs no automatic flag update. The source is
+`source AND 0000001FH` and performs no automatic flag update. The source is
 a dword register, memory, or immediate. `MOV EFLAGS, dst` copies the
 defined bits to a dword register or memory and zero-extends them to 32 bits.
 

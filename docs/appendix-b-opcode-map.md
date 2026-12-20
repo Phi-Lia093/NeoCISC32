@@ -16,7 +16,7 @@ is the high hexadecimal digit, so row `20`, column `2` is opcode `22H`.
 | `00` | ADC | ADD | AND | BSF | BSR | BSWAP | BT | BTC |
 | `10` | IDIV | IMUL | IMULH | INC | IREM | JMP | LEA | MOV |
 | `20` | POP | PUSH | REM | RET | ROL | ROR | RVF | SAR |
-| `30` | — | — | — | — | — | — | — | — |
+| `30` | LDCR | STCR | INT | IRET | TLBINV | TLBINV | — | — |
 | `40` | — | — | — | — | — | — | — | — |
 | `50` | — | — | — | — | — | — | — | — |
 | `60` | — | — | — | — | — | — | — | — |
@@ -49,15 +49,18 @@ is the high hexadecimal digit, so row `20`, column `2` is opcode `22H`.
 | `E0` | — | — | — | — | — | — | — | — |
 | `F0` | PRED | PRED | PRED | PRED | PRED | PRED | PRED | PRED |
 
-There are **48 defined opcode schemas**: 47 family opcodes plus the distinct
-`RET imm32` schema at `2FH`. There are **192 reserved non-prefix primary
-opcodes** (`30H`–`EFH`) and **16 predicate-prefix bytes** (`F0H`–`FFH`),
-accounting for all 256 byte values. `SAL` is an alias for `SHL` and has no
-separate opcode.
+There are **54 defined opcode schemas** over **52 families**: the 47 base
+families plus the separate `RET imm32` schema give 48 schemas at `00H`–`2FH`;
+Volume 2 adds five system families and six schemas at `30H`–`35H` (`LDCR`,
+`STCR`, `INT`, `IRET`, `TLBINV` all, and `TLBINV va`). There are **186
+reserved non-prefix primary opcodes** (`36H`–`EFH`) and **16 predicate-prefix
+bytes** (`F0H`–`FFH`), accounting for all 256 byte values. `SAL` is an alias
+for `SHL` and has no separate opcode.
 
-The map is alphabetical by family: `ADC` is `00H`, `ADD` is `01H`, and so
-on; the last family `XOR` is `2EH`. No revision 0.2.0 opcode value or
-direction convention is retained.
+The base map is alphabetical by family: `ADC` is `00H`, `ADD` is `01H`, and
+so on; the last base family `XOR` is `2EH`. The system schemas occupy
+`30H`–`35H`. No revision 0.2.0 opcode value or direction convention is
+retained.
 
 ## Predicate prefixes
 
@@ -150,6 +153,10 @@ an index.
 | Return | `RET` / `RET imm32` | Zero / one imm32 | Opcodes `23H` / `2FH` |
 | Exchange | `CMPXCHG` | Three; dword only | `rExpected` is `reg32` read-write |
 | No-op | `NOP` | Zero | — |
+| Control register load/store | `LDCR`, `STCR` | Two; control-register index and data | `crIndex` is `imm32`/`reg32`; `LDCR` `dst` only `reg32`; `STCR` `src` only `imm32`/`reg32`; system instruction, Kernel access checks per CR |
+| Software interrupt | `INT` | One readable source | Low 8 bits are vector 0–255; gate DPL/TargetCPL/Enable rules |
+| Interrupt return | `IRET` | Zero | No stack pop; uses `TRAP_EIP`, `CMS.RET_CPL`, `CMS.SAVED_GIE`; cannot raise privilege |
+| TLB invalidation | `TLBINV` / `TLBINV va` | Zero / one `va` | Opcodes `34H`/`35H`; `va` only `imm32`/`reg32`; Kernel only |
 
 **Width exception:** byte register/memory data operands on dword-only schemas
 raise `#UD`. `imm8` is a sign-extended short dword scalar when a dword

@@ -35,10 +35,9 @@ and no privilege-dependent segment hidden state.
 The architecture is paged. A virtual address produced by an effective
 address or by `EIP` is translated through a paging mechanism before
 physical memory is accessed. The page-table format, translation control,
-permission checks, and address-translation instructions are part of the
-system-programming interface and are reserved for a later volume. This
-edition uses `#PF` for a virtual memory access or instruction fetch that
-cannot be completed by that mapping.
+permission checks, and address-translation instructions are defined in
+Volume 2. This volume uses `#PF` for a virtual memory access or instruction
+fetch that cannot be completed by that mapping.
 
 Effective-address arithmetic is modulo 2^32. The resulting 32-bit value is
 the virtual address of the first byte of the operand. A multi-byte operand
@@ -81,8 +80,8 @@ use; a portable program MUST NOT rely on them.
 All base integer instructions in this edition are available at every
 privilege level, subject to paging permissions and the atomic access rules
 on their memory operands. The mechanisms for changing privilege level,
-delivering exceptions, and executing privileged instructions belong to the
-system-programming interface and are reserved for a later volume.
+delivering exceptions, and executing privileged instructions are defined in
+Volume 2.
 
 ## Data representation
 
@@ -157,7 +156,7 @@ All other registers are symmetric general registers. In particular:
 
 ## Implicit architectural registers
 
-After revision 0.3.0, the only implicit general-register operands are:
+After revision 0.4.0, the only implicit general-register operands are:
 
 | Register | Instructions | Role |
 |:---|:---|:---|
@@ -197,17 +196,17 @@ and has no low-byte alias. Only the following bits are implemented:
 | Bit | Name | Meaning |
 |:---:|:---|:---|
 | 0 | `CF` | Carry flag |
-| 2 | `PF` | Parity flag |
-| 6 | `ZF` | Zero flag |
-| 7 | `SF` | Sign flag |
-| 11 | `OF` | Overflow flag |
+| 1 | `PF` | Parity flag |
+| 2 | `ZF` | Zero flag |
+| 3 | `SF` | Sign flag |
+| 4 | `OF` | Overflow flag |
 
 All other bits are reserved and read as zero. Writes to them are ignored.
 The auxiliary carry flag `AF` and direction flag `DF` of revision 0.1.0 are
 removed. The defined flag mask is:
 
 ```text
-DEFINED_FLAGS_MASK = 000008C5H
+DEFINED_FLAGS_MASK = 0000001FH
 ```
 
 The status flags summarize the last result as defined in
@@ -238,11 +237,11 @@ instruction form is source-first: `src` is written before `dst`.
 
 The mask of `CLF`, `STF`, and `RVF` may be a dword register, memory dword,
 or immediate. A sign-extended `imm8` is a short scalar immediate. Only bits
-selected by `mask AND 000008C5H` take part in the operation. For example:
+selected by `mask AND 0000001FH` take part in the operation. For example:
 
 ```text
 CLF 1          ; clear CF
-STF 800H       ; set OF
+STF 10H        ; set OF
 RVF 1          ; complement CF
 ```
 
@@ -332,14 +331,16 @@ commitment.
 
 ## Exceptions and faults
 
-The base instructions can produce four synchronous exceptions:
+The base instructions can produce four synchronous exceptions. Vector 4 is
+reserved for the future `#FP` floating-point exception; base instructions do
+not produce it. Vectors 5–15 are reserved for future hardware exceptions.
 
 | Name | Vector | Cause |
 |:---|:---:|:---|
 | `#DE` | 0 | Division or remainder error |
-| `#UD` | 6 | Invalid operand tag, invalid width, three memory operands, or another reserved encoding |
-| `#GP` | 13 | Misaligned locked memory `CMPXCHG` |
-| `#PF` | 14 | Page fault on an instruction fetch or data access |
+| `#UD` | 1 | Invalid operand tag, invalid width, three memory operands, or another reserved encoding |
+| `#GP` | 2 | Misaligned locked memory `CMPXCHG`, or a privileged/gate access violation defined in Volume 2 |
+| `#PF` | 3 | Page fault on an instruction fetch or data access |
 
 An exception caused by an executing base instruction is a fault: `EIP` in
 the saved context identifies the instruction or prefix that raised it. If
@@ -350,9 +351,9 @@ from the skipped instruction does not occur; invalid encoding and
 instruction-fetch faults still take precedence.
 
 The saved context layout, handler lookup, gate format, and method of
-returning from an exception are part of the system-programming interface.
-Asynchronous interrupts, debug exceptions, and privilege violations are
-not produced by base instructions in this edition.
+returning from an exception are defined in Volume 2. Asynchronous interrupts,
+debug exceptions, and privilege violations are not produced by base
+instructions in this edition.
 
 ## Deterministic execution
 

@@ -1,7 +1,7 @@
 # Appendix D — Worked Encodings and Glossary {#appendix-d}
 
 This appendix gives byte-level examples, semantic test vectors, and a
-compact glossary for revision 0.3.0. The examples are consequences of the
+compact glossary for revision 0.4.0. The examples are consequences of the
 uniform operand tags and the source-first instruction forms.
 
 ## Predicate-prefix examples
@@ -78,6 +78,24 @@ register target. Three memory operands are invalid regardless of their
 widths; for example `ADD [r8],[r9],[r10]` has three `mem32` slots and raises
 `#UD` before executing.
 
+## System-instruction examples
+
+The Volume 2 system instructions use the same operand tags:
+
+| Assembly syntax | Encoding | Length | Meaning |
+|:---|:---|:---:|:---|
+| `LDCR 20H,r5` | `30 A0 20 00 00 00 25` | 7 | Read CMS into `r5`; requires CPL 0 |
+| `STCR r6,21H` | `31 26 A0 21 00 00 00` | 7 | Write `r6` to `TRAP_EIP`; requires CPL 0 |
+| `INT 80H` | `32 80 80` | 3 | Software vector `80H`; gate checks apply |
+| `IRET` | `33` | 1 | Restore EIP/CPL/GIE; no stack pop |
+| `TLBINV` | `34` | 1 | Invalidate all TLB entries; requires CPL 0 |
+| `TLBINV r10` | `35 2A` | 2 | Invalidate translations covering the VA in `r10` |
+| `TLBINV imm32 12345000H` | `35 A0 00 50 34 12` | 6 | Invalidate entries covering that VA |
+
+The control-register index and `STCR` source in these examples are `imm32`
+or `reg32` only; `LDCR` destination is `reg32` only. `LDCR`/`STCR` do not
+change EFLAGS. `IRET` does not push or pop a stack frame.
+
 ## Semantic test vectors
 
 Flags not named are unchanged; the listed results are the ones the
@@ -98,15 +116,16 @@ repeated as source and destination.
 | `r0 = 80000000H`, `r1 = FFFFFFFFH`; `IREM r0,r1,r10` | `r10 = 0`; `CF=PF=ZF=SF=OF=0` |
 | `r8 = 5`, `r9 = 9`, `[r10] = 5`; `CMPXCHG r8,r9,[r10]` | `[r10] = 9`; `r8` unchanged; `ZF=1` and flags from `5 − 5` |
 | `r8 = 4`, `r9 = 9`, `[r10] = 5`; `CMPXCHG r8,r9,[r10]` | `[r10] = 5`; `r8 = 5`; `ZF=0`, `CF=1`, `SF=1`, `PF=1`, `OF=0` |
-| `EFLAGS = 0`; `STF 805H`; `CLF 1`; `RVF 4` | After the three instructions `EFLAGS = 00000800H` |
+| `EFLAGS = 0`; `STF 13H`; `CLF 1`; `RVF 2` | After the three instructions `EFLAGS = 00000010H` |
 | `r2 = 1000H`, `[1000H] = 2000H`; `POP r2` | final `r2 = 2000H` |
 | `r2 = 1000H`; `PUSH r2` | final `r2 = 0FFCH`; dword at `[0FFCH]` is `1000H` |
 | `r17 = 11223344H`; `BSWAP r17,r17` | `r17 = 44332211H`; flags unchanged |
 | `r10 = 0`; `ADD [r8+10H],r9,[r8+10H]` where `[r8+10H]=5`, `r9=3` | memory becomes `8`; flags from the ordinary 32-bit addition; the instruction is not atomic |
 
-For the `STF`/`CLF`/`RVF` sequence: `STF 805H` sets `CF`, `PF`, and `OF`;
-`CLF 1` clears `CF`; `RVF 4` toggles `PF`, leaving only `OF` set. Only bits
-selected by `mask AND 000008C5H` participate. In the final multi-memory
+For the `STF`/`CLF`/`RVF` sequence: `STF 13H` sets `CF` (bit 0), `PF` (bit
+1), and `OF` (bit 4); `CLF 1` clears `CF`; `RVF 2` toggles `PF`, leaving
+only `OF` set in bit 4. Only bits selected by `mask AND 0000001FH`
+participate. In the final multi-memory
 test, the two memory operand slots point to the same address; another
 execution context may interleave between the first source read and the final
 destination write. The instruction is not a locked read-modify-write.
@@ -128,6 +147,13 @@ privilege state whose values software can observe or depend on.
 **`cc`.** The four-bit condition-code selector used in a predicate prefix
 and in the documentation notation `PRED cc instruction`.
 
+**Control register (`CR`).** One of the implicit 32-bit system registers
+selected by a 32-bit index through `LDCR` or `STCR`. The assigned registers
+are defined in Volume 2.
+
+**`CMS`.** Current Machine Status control register `20H`; it holds `CPL`,
+`RET_CPL`, `GIE`, `PE`, and `SAVED_GIE`.
+
 **Dword.** A 32-bit data value, four bytes in memory.
 
 **Effective address (`EA`).** The 32-bit virtual address computed from an
@@ -145,6 +171,10 @@ instruction or instruction fetch. Its architectural effects are described in
 **`EIP`.** The implicit 32-bit instruction pointer; it has no general
 register code.
 
+**Gate.** The pair `INT_HANDLER(v)` / `INT_ATTR(v)` in the control-register
+file that defines the handler, enable state, DPL, and target CPL for vector
+`v`.
+
 **Little-endian.** Byte order in which the least significant byte of a
 multi-byte field or memory value is at the lowest address.
 
@@ -154,6 +184,9 @@ slots, and ordinary multi-slot instructions are not atomic.
 
 **Predicate prefix.** The optional byte `1111cccc`, which conditions the
 following instruction on one of sixteen conditions. At most one is allowed.
+
+**`SAVED_GIE`.** The CMS bit holding the GIE value saved on trap entry and
+restored by `IRET`.
 
 **Reserved.** Not available for use by software in this revision. A reserved
 instruction encoding raises `#UD`; a reserved `EFLAGS` bit reads zero and is
@@ -172,12 +205,20 @@ immediate.
 bits of register code or selector. All explicit operands use a tag; there are
 no RX, ModR/M, SIB, or R3 fields.
 
-**Vector.** The numeric identifier of an exception in the base exception
-table. The delivery layout is reserved for the system volume.
+**TLB.** Translation lookaside buffer; cached paging translations must be
+invalidated with `TLBINV` or a paging control-register write when changed.
+
+**Trap.** Entry into a handler for a synchronous exception, software `INT`,
+or hardware interrupt. Hardware saves only `TRAP_EIP`, `RET_CPL`, and old
+`GIE` (`SAVED_GIE`), records cause/error, and does not write a stack frame.
+
+**Vector.** The eight-bit number 0–255 selecting a gate. Synchronous base
+exceptions use 0–4; hardware interrupt sources use 16–255; software `INT`
+may use any vector with an eligible gate.
 
 ## Conformance surface
 
-An implementation of revision 0.3.0 conforms to this volume only if it:
+An implementation of revision 0.4.0 conforms to this volume only if it:
 
 1. implements every defined opcode schema in the primary map, every
    condition code in the predicate prefix, and every defined operand tag and
@@ -199,5 +240,9 @@ An implementation of revision 0.3.0 conforms to this volume only if it:
 8. exposes no string, repeat, segment, real-mode, virtual-8086, decimal,
    floating-point, coprocessor, or 16-bit operand state through base
    instructions.
+9. when the privileged programming interface is claimed, also conforms to
+   all requirements of Volume 2: CMS bit behavior, Kernel-only control
+   registers, gate and `INT`/`IRET` checks, two-level paging and TLB rules,
+   and the core timer.
 
 Cycle timing and internal structures are outside this conformance surface.

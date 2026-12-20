@@ -182,20 +182,20 @@ The destination is implicit EFLAGS.
 **Operation**
 
 ```text
-mask ← SRC AND 000008C5H;
+mask ← SRC AND 0000001FH;
 EFLAGS ← EFLAGS XOR mask;
 ```
 
 **Description**
 
 Reverses each defined flag selected by the dword mask and leaves other
-flags unchanged. Bit 0 selects `CF`, bit 2 `PF`, bit 6 `ZF`, bit 7 `SF`,
-and bit 11 `OF`. Reserved bits are ignored. It is also called the toggle or
+flags unchanged. Bit 0 selects `CF`, bit 1 `PF`, bit 2 `ZF`, bit 3 `SF`,
+and bit 4 `OF`. Reserved bits are ignored. It is also called the toggle or
 complement operation.
 
 **Flags Affected**
 
-Only defined bits selected by `mask AND 000008C5H` are toggled. All other
+Only defined bits selected by `mask AND 0000001FH` are toggled. All other
 EFLAGS bits are unchanged.
 
 **Exceptions**
@@ -395,19 +395,19 @@ The destination is implicit EFLAGS.
 **Operation**
 
 ```text
-mask ← SRC AND 000008C5H;
+mask ← SRC AND 0000001FH;
 EFLAGS ← EFLAGS OR mask;
 ```
 
 **Description**
 
 Sets each defined flag selected by the dword mask and leaves other flags
-unchanged. Bit 0 selects `CF`, bit 2 `PF`, bit 6 `ZF`, bit 7 `SF`, and
-bit 11 `OF`. Reserved bits are ignored. A zero mask changes nothing.
+unchanged. Bit 0 selects `CF`, bit 1 `PF`, bit 2 `ZF`, bit 3 `SF`, and
+bit 4 `OF`. Reserved bits are ignored. A zero mask changes nothing.
 
 **Flags Affected**
 
-Only defined bits selected by `mask AND 000008C5H` are set. All other
+Only defined bits selected by `mask AND 0000001FH` are set. All other
 EFLAGS bits are unchanged.
 
 **Exceptions**
